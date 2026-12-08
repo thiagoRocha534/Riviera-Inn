@@ -1,7 +1,7 @@
 import { useAtomValue } from 'jotai'
 import { useQuery } from '@tanstack/react-query'
 import Skeleton from '@mui/material/Skeleton'
-import { computeTotals, entryList, matchesShift } from '../../services/entries'
+import { dailyControl } from '../../services/entries'
 import { sheetKeyAtom, sheetShiftFilterAtom } from '../../store'
 import { formatCents } from '../../utils/masks'
 
@@ -54,17 +54,24 @@ function Tile({ label, value, dotClassName, loading, highlight }: TileProps) {
 
 /**
  * Rodapé da ficha em destaque: total recebido e quanto entrou em dinheiro,
- * pix, débito e crédito. O que ainda não foi pago fica fora desses valores.
+ * pix, débito e crédito, como o GET /controle-diario devolve.
  */
 function ShiftSummary() {
   const key = useAtomValue(sheetKeyAtom)
+  const shift = useAtomValue(sheetShiftFilterAtom)
   const query = useQuery({
-    queryKey: ['entries', key.data],
-    queryFn: () => entryList(key),
+    queryKey: ['controle-diario', key.data, shift],
+    queryFn: () => dailyControl({ data: key.data, turno: shift }),
   })
 
-  const shift = useAtomValue(sheetShiftFilterAtom)
-  const totals = computeTotals((query.data ?? []).filter((entry) => matchesShift(entry, shift)))
+  // Totais calculados pela API (totalRecebido e totaisPorFormaPagamento): o front só exibe.
+  const total = query.data?.totalRecebido ?? 0
+  const totals = query.data?.totaisPorFormaPagamento ?? {
+    DINHEIRO: 0,
+    PIX: 0,
+    DEBITO: 0,
+    CREDITO: 0,
+  }
   const loading = query.isPending
 
   return (
@@ -73,29 +80,24 @@ function ShiftSummary() {
       className="grid grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-5"
     >
       <div className="col-span-2 xl:col-span-1">
-        <Tile
-          label="Total recebido"
-          value={formatCents(totals.total)}
-          loading={loading}
-          highlight
-        />
+        <Tile label="Total recebido" value={formatCents(total)} loading={loading} highlight />
       </div>
       <Tile
         label="Dinheiro"
-        value={formatCents(totals.dinheiro)}
+        value={formatCents(totals.DINHEIRO)}
         dotClassName="bg-cash"
         loading={loading}
       />
-      <Tile label="Pix" value={formatCents(totals.pix)} dotClassName="bg-pix" loading={loading} />
+      <Tile label="Pix" value={formatCents(totals.PIX)} dotClassName="bg-pix" loading={loading} />
       <Tile
         label="Débito"
-        value={formatCents(totals.debito)}
+        value={formatCents(totals.DEBITO)}
         dotClassName="bg-debit"
         loading={loading}
       />
       <Tile
         label="Crédito"
-        value={formatCents(totals.credito)}
+        value={formatCents(totals.CREDITO)}
         dotClassName="bg-credit"
         loading={loading}
       />

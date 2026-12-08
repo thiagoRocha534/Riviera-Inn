@@ -1,14 +1,16 @@
-import { ApiError, mockDelay } from '../utils/api'
-import { shiftForTime } from '../utils/time'
-import { today } from '../utils/today'
+import { apiRequest, fromCents, toCentsNumber } from '../utils/api'
 
-/** Forma de pagamento. Na ficha de papel era D, P e M; a máquina virou débito e crédito. */
-export type PaymentMethod = 'dinheiro' | 'pix' | 'debito' | 'credito'
+/** Forma de pagamento (enum FormaPagamento da API). */
+export type PaymentMethod = 'DINHEIRO' | 'PIX' | 'DEBITO' | 'CREDITO'
 
-/** Turno da ficha. Cada data tem uma ficha de dia e uma de noite. */
-export type Shift = 'dia' | 'noite'
+export const PAYMENT_METHOD_KEYS: PaymentMethod[] = ['DINHEIRO', 'PIX', 'DEBITO', 'CREDITO']
 
-/** Filtro de turno das telas: os dois juntos ou só um deles. */
+/** Turno do controle diário (enum Turno da API). */
+export type Shift = 'MANHA' | 'TARDE' | 'NOITE'
+
+export const SHIFT_KEYS: Shift[] = ['MANHA', 'TARDE', 'NOITE']
+
+/** Filtro de turno das telas: todos juntos ou só um deles. */
 export type ShiftFilterValue = 'todos' | Shift
 
 /** A entrada passa no filtro de turno? */
@@ -16,55 +18,48 @@ export function matchesShift(entry: Pick<Entry, 'turno'>, filter: ShiftFilterVal
   return filter === 'todos' || entry.turno === filter
 }
 
-/** Item consumido no quarto (coluna "Observação" da ficha: "1 coca 5,00"). */
-export type ConsumptionItem = {
-  id: number
-  descricao: string
-  quantidade: number
-  /** Valor unitário em centavos. */
-  valorUnitario: number
-}
-
-/** Uma linha da ficha: uma permanência num apartamento. */
+/**
+ * Uma hospedagem, no formato usado pelas telas. Valores em centavos (as
+ * máscaras trabalham em centavos); a conversão de/para decimal fica aqui.
+ */
 export type Entry = {
   id: number
-  /** Data da ficha (AAAA-MM-DD). */
+  /** Data do controle diário (AAAA-MM-DD). */
   data: string
   turno: Shift
+  quartoId: number
+  /** Número do quarto, para exibição ("15"). */
   apartamento: string
-  /** Hora de entrada (HH:MM). */
+  /** Hora de entrada (HH:mm). */
   entrada: string
-  /** Hora de saída (HH:MM). null = hóspede ainda no quarto. */
+  /** Hora de saída (HH:mm). null = hóspede ainda no quarto. */
   saida: string | null
-  /** Na ficha o nome às vezes fica em branco. */
-  hospede: string | null
+  hospede: string
   /** Quem da recepção registrou a entrada. */
-  responsavel: string | null
-  /** Valor da permanência, em centavos. */
+  responsavel: string
+  /** Valor do quarto, em centavos. */
   valor: number
-  /** null = ainda não pagou (nenhuma caixinha marcada). */
-  pagamento: PaymentMethod | null
-  consumo: ConsumptionItem[]
-  observacao: string | null
+  /** Consumo, em centavos. */
+  consumo: number
+  /** valor + consumo, calculado pela API. Em centavos. */
+  total: number
+  pagamento: PaymentMethod
+  /** Calculado pela API: true enquanto não houver hora de saída. */
+  emAndamento: boolean
 }
 
-/** A ficha é o dia: dia e noite juntos, com turno e responsável anotados em cada entrada. */
-export type SheetKey = { data: string }
-
-export type ConsumptionInput = Omit<ConsumptionItem, 'id'> & { id?: number }
-
+/** Corpo de criação/atualização, no formato das telas (centavos). */
 export type EntryInput = {
   data: string
   turno: Shift
-  apartamento: string
+  quartoId: number
+  hospede: string
+  responsavel: string
   entrada: string
   saida: string | null
-  hospede: string | null
-  responsavel: string | null
   valor: number
-  pagamento: PaymentMethod | null
-  consumo: ConsumptionInput[]
-  observacao: string | null
+  consumo: number
+  pagamento: PaymentMethod
 }
 
 export type CheckoutInput = {
@@ -72,16 +67,35 @@ export type CheckoutInput = {
   pagamento: PaymentMethod
 }
 
-/** Totais de uma ficha por forma de pagamento, como no rodapé do papel. */
-export type SheetTotals = {
-  entradas: number
-  emUso: number
-  dinheiro: number
-  pix: number
-  debito: number
-  credito: number
-  consumo: number
-  total: number
+/** Totais por forma de pagamento, em centavos. */
+export type PaymentTotals = Record<PaymentMethod, number>
+
+/** Resumo do GET /controle-diario. */
+export type DailyControl = {
+  data: string
+  turno: Shift | null
+  /** Soma de valorQuarto + consumo dos registros, em centavos. */
+  totalRecebido: number
+  totaisPorFormaPagamento: PaymentTotals
+  registros: Entry[]
+}
+
+export type Page<T> = {
+  content: T[]
+  totalElements: number
+  totalPages: number
+  number: number
+  size: number
+}
+
+export type EntryListParams = {
+  data?: string
+  turno?: ShiftFilterValue
+  quartoId?: number
+  /** Procura em hóspede e responsável. */
+  busca?: string
+  page?: number
+  size?: number
 }
 
 export type PeriodReportParams = {
@@ -89,258 +103,247 @@ export type PeriodReportParams = {
   from?: string
   /** Data final (AAAA-MM-DD), inclusive. Vazia = sem limite superior. */
   to?: string
-  /** Só as entradas de um turno. Vazio ou "todos" = dia e noite. */
+  /** Só as entradas de um turno. Vazio ou "todos" = todos os turnos. */
   turno?: ShiftFilterValue
 }
 
-/** Soma do consumo de uma entrada, em centavos. */
-export function consumptionTotal(entry: Pick<Entry, 'consumo'>) {
-  return entry.consumo.reduce((sum, item) => sum + item.quantidade * item.valorUnitario, 0)
+/* ------------------------------------------------------------------ */
+/* Formato da API                                                      */
+/* ------------------------------------------------------------------ */
+
+type ApiEntry = {
+  id: number
+  data: string
+  turno: Shift
+  quartoId: number
+  numeroQuarto: number
+  hospede: string
+  responsavel: string
+  horaEntrada: string
+  horaSaida: string | null
+  valorQuarto: number
+  consumo: number | null
+  total: number
+  formaPagamento: PaymentMethod
+  emAndamento: boolean
 }
 
-/** Valor da permanência + consumo, em centavos. */
-export function entryTotal(entry: Pick<Entry, 'valor' | 'consumo'>) {
-  return entry.valor + consumptionTotal(entry)
+type ApiEntryInput = {
+  data: string
+  turno: Shift
+  quartoId: number
+  hospede: string
+  responsavel: string
+  horaEntrada: string
+  horaSaida: string | null
+  valorQuarto: number
+  consumo: number
+  formaPagamento: PaymentMethod
 }
 
-/** Totais de um conjunto de entradas. Só o que já foi pago entra nas formas de pagamento. */
-export function computeTotals(entries: Entry[]): SheetTotals {
-  const totals: SheetTotals = {
+type ApiDailyControl = {
+  data: string
+  turno: Shift | null
+  totalRecebido: number
+  totaisPorFormaPagamento: Partial<Record<PaymentMethod, number>>
+  registros: ApiEntry[]
+}
+
+function fromApi(entry: ApiEntry): Entry {
+  return {
+    id: entry.id,
+    data: entry.data,
+    turno: entry.turno,
+    quartoId: entry.quartoId,
+    apartamento: String(entry.numeroQuarto),
+    entrada: entry.horaEntrada,
+    saida: entry.horaSaida,
+    hospede: entry.hospede,
+    responsavel: entry.responsavel,
+    valor: toCentsNumber(entry.valorQuarto),
+    consumo: toCentsNumber(entry.consumo),
+    total: toCentsNumber(entry.total),
+    pagamento: entry.formaPagamento,
+    emAndamento: entry.emAndamento,
+  }
+}
+
+function toApi(input: EntryInput): ApiEntryInput {
+  return {
+    data: input.data,
+    turno: input.turno,
+    quartoId: input.quartoId,
+    hospede: input.hospede.trim(),
+    responsavel: input.responsavel.trim(),
+    horaEntrada: input.entrada,
+    horaSaida: input.saida || null,
+    valorQuarto: fromCents(input.valor),
+    consumo: fromCents(input.consumo),
+    formaPagamento: input.pagamento,
+  }
+}
+
+function emptyPaymentTotals(): PaymentTotals {
+  return { DINHEIRO: 0, PIX: 0, DEBITO: 0, CREDITO: 0 }
+}
+
+/* ------------------------------------------------------------------ */
+/* Totais no front (só para o fechamento por período)                  */
+/* ------------------------------------------------------------------ */
+
+export type PeriodTotals = {
+  entradas: number
+  emUso: number
+  consumo: number
+  total: number
+  porPagamento: PaymentTotals
+}
+
+/** Soma os totais já calculados pela API em cada registro. */
+export function computeTotals(entries: Entry[]): PeriodTotals {
+  const totals: PeriodTotals = {
     entradas: entries.length,
     emUso: 0,
-    dinheiro: 0,
-    pix: 0,
-    debito: 0,
-    credito: 0,
     consumo: 0,
     total: 0,
+    porPagamento: emptyPaymentTotals(),
   }
 
   for (const entry of entries) {
-    const value = entryTotal(entry)
-    totals.consumo += consumptionTotal(entry)
-    if (entry.saida === null) totals.emUso++
-    if (entry.pagamento === null) continue
-    totals[entry.pagamento] += value
-    totals.total += value
+    if (entry.emAndamento) totals.emUso++
+    totals.consumo += entry.consumo
+    totals.total += entry.total
+    totals.porPagamento[entry.pagamento] += entry.total
   }
 
   return totals
 }
 
 /* ------------------------------------------------------------------ */
-/* "Banco" em memória — reinicia a cada carga da página                */
+/* Endpoints                                                           */
 /* ------------------------------------------------------------------ */
 
-let nextEntryId = 1
-let nextConsumptionId = 1
-
-type SeedRow = [
-  apartamento: string,
-  entrada: string,
-  hospede: string | null,
-  saida: string | null,
-  valor: number,
-  pagamento: PaymentMethod | null,
-  consumo?: [descricao: string, quantidade: number, valorUnitario: number][],
-]
-
-/** Dupla da recepção em cada turno, como no papel. */
-const SEED_RESPONSIBLE: Record<Shift, string> = {
-  dia: 'João e Mariana',
-  noite: 'Geovana e Aline',
+function shiftParam(turno?: ShiftFilterValue) {
+  return turno && turno !== 'todos' ? turno : undefined
 }
-
-function seedSheet(data: string, turno: Shift, rows: SeedRow[]): Entry[] {
-  return rows.map(([apartamento, entrada, hospede, saida, valor, pagamento, consumo = []]) => ({
-    id: nextEntryId++,
-    data,
-    turno,
-    apartamento,
-    entrada,
-    saida,
-    hospede,
-    responsavel: SEED_RESPONSIBLE[turno],
-    valor,
-    pagamento,
-    consumo: consumo.map(([descricao, quantidade, valorUnitario]) => ({
-      id: nextConsumptionId++,
-      descricao,
-      quantidade,
-      valorUnitario,
-    })),
-    observacao: null,
-  }))
-}
-
-/** AAAA-MM-DD de `days` dias antes de hoje, no fuso local. */
-function daysAgo(days: number) {
-  const date = new Date()
-  date.setDate(date.getDate() - days)
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${date.getFullYear()}-${month}-${day}`
-}
-
-/** HH:MM de `minutes` minutos atrás (pode virar o dia; o cálculo de permanência trata). */
-function minutesAgo(minutes: number) {
-  const date = new Date(Date.now() - minutes * 60_000)
-  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
-}
-
-const TODAY = today()
-const YESTERDAY = daysAgo(1)
 
 /**
- * A ficha fotografada (16/11, turno dia, responsáveis João e Mariana) entra
- * do jeito que foi preenchida à mão, inclusive com as linhas sem nome do
- * hóspede.
+ * GET /controle-diario — registros e totais do dia (e do turno, se escolhido).
+ * Os totais vêm calculados pela API; a tela só exibe.
  */
-const PAPER_SHEET_DATE = '2026-11-16'
+export async function dailyControl(params: {
+  data: string
+  turno?: ShiftFilterValue
+}): Promise<DailyControl> {
+  const response = await apiRequest<ApiDailyControl>('/controle-diario', {
+    query: { data: params.data, turno: shiftParam(params.turno) },
+  })
 
-let entries: Entry[] = [
-  ...seedSheet(PAPER_SHEET_DATE, 'dia', [
-    ['15', '08:00', 'Luciana', '08:10', 6000, 'dinheiro'],
-    ['27', '08:20', 'Paola', '08:50', 6000, 'pix'],
-    ['15', '08:50', 'Luciana', '09:07', 6000, 'dinheiro'],
-    ['15', '09:42', 'Luciana', '10:05', 6000, 'dinheiro', [['Refrigerante lata', 1, 500]]],
-    ['27', '10:10', 'Íris', '10:17', 6000, 'dinheiro', [['Cerveja lata', 1, 1000]]],
-    ['27', '11:00', 'Flávia', '11:24', 6000, 'dinheiro'],
-    ['17', '11:36', 'Bruna', '11:39', 6000, 'dinheiro'],
-    ['15', '11:37', 'Luciana', '11:48', 6000, 'dinheiro'],
-    ['15', '12:19', 'Luciana', '12:40', 6000, 'dinheiro'],
-    ['27', '12:43', 'Tânia', '13:06', 6000, 'pix'],
-    ['15', '12:52', 'Luciana', '13:30', 6000, 'dinheiro'],
-    ['25', '13:48', null, '14:01', 6000, 'debito'],
-    ['15', '14:32', null, '14:48', 6000, 'dinheiro'],
-    ['25', '15:49', 'Carol', '16:10', 6000, 'pix'],
-  ]),
-  ...seedSheet(PAPER_SHEET_DATE, 'noite', [
-    ['21', '18:40', 'Renata', '20:05', 7000, 'credito', [['Cerveja lata', 2, 1000]]],
-    ['15', '19:15', 'Luciana', '19:58', 6000, 'dinheiro'],
-    ['24', '21:02', null, '23:40', 9000, 'pix', [['Refrigerante lata', 2, 500]]],
-    ['27', '22:30', 'Paola', '23:10', 6000, 'pix'],
-  ]),
-  ...seedSheet(YESTERDAY, 'dia', [
-    ['15', '08:12', 'Luciana', '08:41', 6000, 'dinheiro'],
-    ['20', '09:30', 'Marta', '10:15', 6000, 'debito', [['Água', 2, 500]]],
-    ['27', '10:05', 'Paola', '10:40', 6000, 'pix'],
-    ['17', '11:50', 'Bruna', '12:20', 6000, 'dinheiro', [['Refrigerante lata', 1, 500]]],
-    ['25', '14:00', null, '15:10', 6000, 'credito'],
-  ]),
-  ...seedSheet(YESTERDAY, 'noite', [
-    ['21', '19:00', 'Renata', '21:30', 9000, 'pix', [['Cerveja lata', 3, 1000]]],
-    ['18', '22:15', null, '23:50', 6000, 'dinheiro'],
-  ]),
-  // Horários relativos ao relógio: o turno de cada uma segue a hora de entrada.
-  ...seedSheet(TODAY, 'dia', [
-    ['15', minutesAgo(170), 'Luciana', minutesAgo(143), 6000, 'dinheiro'],
-    ['27', minutesAgo(135), 'Paola', minutesAgo(100), 6000, 'pix', [['Refrigerante lata', 1, 500]]],
-    ['17', minutesAgo(95), 'Bruna', minutesAgo(57), 6000, 'credito'],
-    ['25', minutesAgo(42), null, null, 6000, null],
-    ['15', minutesAgo(18), 'Luciana', null, 6000, null, [['Cerveja lata', 1, 1000]]],
-  ]).map((entry) => {
-    const turno = shiftForTime(entry.entrada)
-    return { ...entry, turno, responsavel: SEED_RESPONSIBLE[turno] }
-  }),
-]
-
-/* ------------------------------------------------------------------ */
-/* "Endpoints"                                                         */
-/* ------------------------------------------------------------------ */
-
-function sameSheet(a: SheetKey, b: SheetKey) {
-  return a.data === b.data
-}
-
-function byEntryTime(a: Entry, b: Entry) {
-  return a.entrada.localeCompare(b.entrada) || a.id - b.id
-}
-
-function buildConsumption(items: ConsumptionInput[]): ConsumptionItem[] {
-  return items.map((item) => ({ ...item, id: item.id ?? nextConsumptionId++ }))
-}
-
-/** Lista as entradas da ficha de um dia (dia e noite juntos), na ordem em que foram anotadas. */
-export async function entryList(key: SheetKey): Promise<Entry[]> {
-  await mockDelay()
-  return entries.filter((entry) => sameSheet(entry, key)).sort(byEntryTime)
-}
-
-/** Busca uma entrada pelo id. */
-export async function entryGet(id: number): Promise<Entry> {
-  await mockDelay()
-  const entry = entries.find((e) => e.id === id)
-  if (!entry) throw new ApiError('Entrada não encontrada.', 404, 'HTTP_404')
-  return entry
-}
-
-/** Um apartamento não pode ter duas entradas em aberto ao mesmo tempo. */
-function assertApartmentFree(apartamento: string, ignoreId?: number) {
-  const busy = entries.find(
-    (e) => e.apartamento === apartamento && e.saida === null && e.id !== ignoreId,
-  )
-  if (busy) {
-    throw new ApiError(
-      `O apartamento ${apartamento} ainda está em uso (entrada às ${busy.entrada}).`,
-      409,
-      'HTTP_409',
-    )
+  return {
+    data: response.data,
+    turno: response.turno,
+    totalRecebido: toCentsNumber(response.totalRecebido),
+    totaisPorFormaPagamento: {
+      ...emptyPaymentTotals(),
+      ...Object.fromEntries(
+        Object.entries(response.totaisPorFormaPagamento ?? {}).map(([key, value]) => [
+          key,
+          toCentsNumber(value),
+        ]),
+      ),
+    },
+    registros: response.registros.map(fromApi),
   }
 }
 
-/** Registra uma nova entrada na ficha. */
+/** GET /hospedagens — listagem paginada com filtros opcionais. */
+export async function entryList(params: EntryListParams = {}): Promise<Page<Entry>> {
+  const response = await apiRequest<Page<ApiEntry>>('/hospedagens', {
+    query: {
+      data: params.data,
+      turno: shiftParam(params.turno),
+      quartoId: params.quartoId,
+      busca: params.busca?.trim(),
+      page: params.page ?? 0,
+      size: params.size ?? 20,
+    },
+  })
+  return { ...response, content: response.content.map(fromApi) }
+}
+
+/** GET /hospedagens/{id}. */
+export async function entryGet(id: number): Promise<Entry> {
+  return fromApi(await apiRequest<ApiEntry>(`/hospedagens/${id}`))
+}
+
+/** POST /hospedagens. 409 se o quarto já estiver ocupado e a entrada estiver em andamento. */
 export async function entryCreate(input: EntryInput): Promise<Entry> {
-  await mockDelay()
-  if (input.saida === null) assertApartmentFree(input.apartamento)
-
-  const entry: Entry = { ...input, id: nextEntryId++, consumo: buildConsumption(input.consumo) }
-  entries = [...entries, entry]
-  return entry
+  return fromApi(await apiRequest<ApiEntry>('/hospedagens', { method: 'POST', body: toApi(input) }))
 }
 
-/** Atualiza uma entrada. */
+/** PUT /hospedagens/{id}. Preencher a saída libera o quarto. */
 export async function entryUpdate(id: number, input: EntryInput): Promise<Entry> {
-  await mockDelay()
-  const current = entries.find((e) => e.id === id)
-  if (!current) throw new ApiError('Entrada não encontrada.', 404, 'HTTP_404')
-  if (input.saida === null) assertApartmentFree(input.apartamento, id)
-
-  const updated: Entry = { ...current, ...input, consumo: buildConsumption(input.consumo) }
-  entries = entries.map((e) => (e.id === id ? updated : e))
-  return updated
-}
-
-/** Fecha a permanência: hora de saída e forma de pagamento. */
-export async function entryCheckout(id: number, input: CheckoutInput): Promise<Entry> {
-  await mockDelay()
-  const current = entries.find((e) => e.id === id)
-  if (!current) throw new ApiError('Entrada não encontrada.', 404, 'HTTP_404')
-
-  const updated: Entry = { ...current, saida: input.saida, pagamento: input.pagamento }
-  entries = entries.map((e) => (e.id === id ? updated : e))
-  return updated
-}
-
-/** Exclui uma entrada. */
-export async function entryDelete(id: number): Promise<void> {
-  await mockDelay()
-  entries = entries.filter((e) => e.id !== id)
+  return fromApi(
+    await apiRequest<ApiEntry>(`/hospedagens/${id}`, { method: 'PUT', body: toApi(input) }),
+  )
 }
 
 /**
- * Fechamento por período: todas as entradas (hóspedes) entre as datas e no
- * turno escolhidos, do dia mais recente para o mais antigo e, dentro do dia,
- * pela hora de entrada.
+ * Checkout: a API não tem rota própria, então reenvia o corpo completo da
+ * hospedagem com a hora de saída (e a forma de pagamento confirmada).
+ */
+export function entryCheckout(entry: Entry, input: CheckoutInput): Promise<Entry> {
+  return entryUpdate(entry.id, {
+    data: entry.data,
+    turno: entry.turno,
+    quartoId: entry.quartoId,
+    hospede: entry.hospede,
+    responsavel: entry.responsavel,
+    entrada: entry.entrada,
+    saida: input.saida,
+    valor: entry.valor,
+    consumo: entry.consumo,
+    pagamento: input.pagamento,
+  })
+}
+
+/** DELETE /hospedagens/{id} — 204. A exclusão também libera o quarto. */
+export async function entryDelete(id: number): Promise<void> {
+  await apiRequest<void>(`/hospedagens/${id}`, { method: 'DELETE' })
+}
+
+/** Tamanho de página usado para varrer o período. */
+const REPORT_PAGE_SIZE = 200
+
+/**
+ * Fechamento por período. A API filtra por um único dia, então: período de um
+ * dia usa o filtro `data`; intervalo maior percorre as páginas de
+ * /hospedagens (ordenadas da data mais recente para a mais antiga) e para
+ * assim que passar da data inicial.
  */
 export async function periodReport(params: PeriodReportParams = {}): Promise<Entry[]> {
-  await mockDelay()
+  const { from, to, turno } = params
+  const singleDay = from && to && from === to ? from : undefined
 
-  return entries
-    .filter((entry) => {
-      if (params.from && entry.data < params.from) return false
-      if (params.to && entry.data > params.to) return false
-      return matchesShift(entry, params.turno ?? 'todos')
-    })
-    .sort((a, b) => b.data.localeCompare(a.data) || byEntryTime(a, b))
+  const result: Entry[] = []
+  for (let page = 0; ; page++) {
+    const response = await entryList({ data: singleDay, turno, page, size: REPORT_PAGE_SIZE })
+
+    let passedStart = false
+    for (const entry of response.content) {
+      if (to && entry.data > to) continue
+      if (from && entry.data < from) {
+        passedStart = true
+        continue
+      }
+      result.push(entry)
+    }
+
+    if (passedStart || page + 1 >= response.totalPages) break
+  }
+
+  return result
 }
+
+/** Queries que mudam quando uma hospedagem é gravada, alterada ou excluída. */
+export const ENTRY_QUERY_KEYS = [['controle-diario'], ['period-report'], ['rooms'], ['entries']]

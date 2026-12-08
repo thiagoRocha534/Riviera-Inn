@@ -1,132 +1,122 @@
 import { DEFAULT_STAY_PRICE } from '../../constants/hotel'
-import type { Entry, EntryInput, PaymentMethod, SheetKey, Shift } from '../../services/entries'
+import type { Entry, EntryInput, PaymentMethod, Shift } from '../../services/entries'
+import type { FieldError } from '../../utils/api'
 import { shiftForTime } from '../../utils/time'
-
-/** Item de consumo no formulário. `key` identifica a linha na tela, `id` no "banco". */
-export type ConsumptionFormItem = {
-  key: string
-  id?: number
-  descricao: string
-  quantidade: string
-  /** Valor unitário em centavos. */
-  valorUnitario: string
-}
 
 /** Estado do formulário de entrada. Valores em centavos, para a máscara ficar só na exibição. */
 export type EntryFormValues = {
   /** Turno da entrada. Vem sugerido pela hora, a recepção confirma ou troca. */
   turno: Shift
-  apartamento: string
+  /** Id do quarto (tabela quarto). Vazio = não escolhido. */
+  quartoId: string
   entrada: string
   /** Vazio = hóspede ainda no quarto. */
   saida: string
   hospede: string
   /** Quem da recepção está registrando. */
   responsavel: string
-  /** Valor da permanência em centavos. */
+  /** Valor do quarto em centavos. */
   valor: string
-  /** Vazio = ainda não pagou. */
+  /** Consumo em centavos. Vazio = 0. */
+  consumo: string
   pagamento: PaymentMethod | ''
-  consumo: ConsumptionFormItem[]
-  observacao: string
 }
 
-export type EntryFormErrors = Partial<
-  Record<
-    'apartamento' | 'entrada' | 'saida' | 'responsavel' | 'valor' | 'pagamento' | 'consumo',
-    string
-  >
->
+export type EntryFormField =
+  'quartoId' | 'entrada' | 'saida' | 'hospede' | 'responsavel' | 'valor' | 'consumo' | 'pagamento'
 
-let nextKey = 1
+export type EntryFormErrors = Partial<Record<EntryFormField, string>>
 
-export function newConsumptionItem(descricao = '', valorUnitario = ''): ConsumptionFormItem {
-  return { key: `new-${nextKey++}`, descricao, quantidade: '1', valorUnitario }
-}
+/** Limite de `hospede` e `responsavel` na API. */
+export const NAME_MAX_LENGTH = 160
 
 export function initialValues(
   entrada: string,
-  apartamento: string | null,
+  quartoId: number | null,
   responsavel: string,
 ): EntryFormValues {
   return {
     turno: shiftForTime(entrada),
-    apartamento: apartamento ?? '',
+    quartoId: quartoId ? String(quartoId) : '',
     entrada,
     saida: '',
     hospede: '',
     responsavel,
     valor: String(DEFAULT_STAY_PRICE),
+    consumo: '',
     pagamento: '',
-    consumo: [],
-    observacao: '',
   }
 }
 
 export function valuesFromEntry(entry: Entry): EntryFormValues {
   return {
     turno: entry.turno,
-    apartamento: entry.apartamento,
+    quartoId: String(entry.quartoId),
     entrada: entry.entrada,
     saida: entry.saida ?? '',
-    hospede: entry.hospede ?? '',
-    responsavel: entry.responsavel ?? '',
+    hospede: entry.hospede,
+    responsavel: entry.responsavel,
     valor: String(entry.valor),
-    pagamento: entry.pagamento ?? '',
-    consumo: entry.consumo.map((item) => ({
-      key: `id-${item.id}`,
-      id: item.id,
-      descricao: item.descricao,
-      quantidade: String(item.quantidade),
-      valorUnitario: String(item.valorUnitario),
-    })),
-    observacao: entry.observacao ?? '',
+    consumo: entry.consumo ? String(entry.consumo) : '',
+    pagamento: entry.pagamento,
   }
 }
 
-/** Valor da permanência + consumo, em centavos. */
+/** Prévia do total (valor do quarto + consumo), em centavos. O valor oficial vem da API. */
 export function formTotal(values: EntryFormValues) {
-  const consumo = values.consumo.reduce(
-    (sum, item) => sum + Number(item.quantidade || 0) * Number(item.valorUnitario || 0),
-    0,
-  )
-  return Number(values.valor || 0) + consumo
+  return Number(values.valor || 0) + Number(values.consumo || 0)
 }
 
+/** Mesmas regras do HospedagemDTO, para o erro aparecer antes do round-trip. */
 export function validate(values: EntryFormValues): EntryFormErrors {
   const errors: EntryFormErrors = {}
 
-  if (!values.apartamento) errors.apartamento = 'Escolha o apartamento.'
+  if (!values.quartoId) errors.quartoId = 'Escolha o quarto.'
   if (!values.entrada) errors.entrada = 'Informe a hora de entrada.'
+  if (!values.hospede.trim()) errors.hospede = 'Informe o hóspede.'
+  else if (values.hospede.trim().length > NAME_MAX_LENGTH)
+    errors.hospede = `Máximo de ${NAME_MAX_LENGTH} caracteres.`
   if (!values.responsavel.trim()) errors.responsavel = 'Informe o responsável.'
-  if (!values.valor) errors.valor = 'Informe o valor.'
-  if (values.pagamento && !values.saida) {
-    errors.saida = 'Informe a saída para marcar como pago.'
-  }
-  if (values.consumo.some((item) => !item.descricao.trim() || !item.valorUnitario)) {
-    errors.consumo = 'Preencha a descrição e o valor de cada item, ou remova o item.'
-  }
+  else if (values.responsavel.trim().length > NAME_MAX_LENGTH)
+    errors.responsavel = `Máximo de ${NAME_MAX_LENGTH} caracteres.`
+  if (values.valor === '') errors.valor = 'Informe o valor do quarto.'
+  if (!values.pagamento) errors.pagamento = 'Escolha a forma de pagamento.'
 
   return errors
 }
 
-export function toPayload(values: EntryFormValues, sheet: SheetKey): EntryInput {
+/** Campo da API -> campo do formulário, para mostrar os erros do 400 no lugar certo. */
+const API_FIELD_MAP: Record<string, EntryFormField> = {
+  quartoId: 'quartoId',
+  horaEntrada: 'entrada',
+  horaSaida: 'saida',
+  hospede: 'hospede',
+  responsavel: 'responsavel',
+  valorQuarto: 'valor',
+  consumo: 'consumo',
+  formaPagamento: 'pagamento',
+}
+
+export function errorsFromApi(fields: FieldError[]): EntryFormErrors {
+  const errors: EntryFormErrors = {}
+  for (const { campo, mensagem } of fields) {
+    const field = API_FIELD_MAP[campo]
+    if (field) errors[field] = mensagem
+  }
+  return errors
+}
+
+export function toPayload(values: EntryFormValues, data: string): EntryInput {
   return {
-    data: sheet.data,
+    data,
     turno: values.turno,
-    apartamento: values.apartamento,
+    quartoId: Number(values.quartoId),
+    hospede: values.hospede.trim(),
+    responsavel: values.responsavel.trim(),
     entrada: values.entrada,
     saida: values.saida || null,
-    hospede: values.hospede.trim() || null,
-    responsavel: values.responsavel.trim() || null,
     valor: Number(values.valor || 0),
-    pagamento: values.pagamento || null,
-    consumo: values.consumo.map((item) => ({
-      id: item.id,
-      descricao: item.descricao.trim(),
-      quantidade: Math.max(1, Number(item.quantidade || 1)),
-      valorUnitario: Number(item.valorUnitario || 0),
-    })),
-    observacao: values.observacao.trim() || null,
+    consumo: Number(values.consumo || 0),
+    pagamento: values.pagamento as PaymentMethod,
   }
 }

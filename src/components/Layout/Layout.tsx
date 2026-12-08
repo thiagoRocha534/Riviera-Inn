@@ -1,5 +1,8 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { checkToken } from '../../services/auth'
+import RegisterUserDialog from '../RegisterUserDialog/RegisterUserDialog'
 import CheckoutDialog from '../CheckoutDialog/CheckoutDialog'
 import DeleteEntryDialog from '../DeleteEntryDialog/DeleteEntryDialog'
 import Header from '../Header/Header'
@@ -19,6 +22,9 @@ type LayoutProps = {
 function Layout({ children }: LayoutProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
+  // GET /teste: confirma o token salvo ao abrir o app. Um 401 encerra a sessão (store/auth.ts).
+  useQuery({ queryKey: ['auth', 'check'], queryFn: checkToken, staleTime: Infinity, retry: false })
+
   return (
     <div className="flex min-h-dvh bg-canvas">
       <Sidebar mobileOpen={sidebarOpen} onMobileClose={() => setSidebarOpen(false)} />
@@ -33,6 +39,7 @@ function Layout({ children }: LayoutProps) {
       <CheckoutDialog />
       <DeleteEntryDialog />
       <SignOutDialog />
+      <RegisterUserDialog />
     </div>
   )
 }

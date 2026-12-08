@@ -59,7 +59,7 @@ function EditEntryForm({ entryId, onClose }: { entryId: number; onClose: () => v
  * Abre pela direita sobre a ficha, que continua à vista ao fundo.
  */
 function ModalEntry() {
-  const { open, entryId, apartamento } = useAtomValue(entryModalAtom)
+  const { open, entryId, quartoId } = useAtomValue(entryModalAtom)
   const close = useSetAtom(closeEntryModalAtom)
 
   const isEdit = entryId !== null
@@ -89,7 +89,7 @@ function ModalEntry() {
             </h2>
             {!isEdit && (
               <p className="hidden text-sm text-content-muted sm:block">
-                Anote o apartamento, a hora e, se já pagou, a forma de pagamento.
+                Anote o quarto, a hora, o hóspede e a forma de pagamento.
               </p>
             )}
           </div>
@@ -102,7 +102,7 @@ function ModalEntry() {
         {isEdit ? (
           <EditEntryForm key={entryId} entryId={entryId} onClose={close} />
         ) : (
-          <EntryForm key={apartamento ?? 'new'} apartamento={apartamento} onClose={close} />
+          <EntryForm key={quartoId ?? 'new'} quartoId={quartoId} onClose={close} />
         )}
       </div>
     </Drawer>

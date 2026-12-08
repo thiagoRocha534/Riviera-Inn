@@ -113,10 +113,10 @@ function PeriodReportGrid() {
           {query.data && rows.length > 0 && (
             // Celular: grade 2×2 com o total numa linha inteira embaixo.
             <div className="grid grid-cols-2 gap-2 lg:flex lg:flex-wrap">
-              <Total label="Dinheiro" value={totals.dinheiro} dotClassName="bg-cash" />
-              <Total label="Pix" value={totals.pix} dotClassName="bg-pix" />
-              <Total label="Débito" value={totals.debito} dotClassName="bg-debit" />
-              <Total label="Crédito" value={totals.credito} dotClassName="bg-credit" />
+              <Total label="Dinheiro" value={totals.porPagamento.DINHEIRO} dotClassName="bg-cash" />
+              <Total label="Pix" value={totals.porPagamento.PIX} dotClassName="bg-pix" />
+              <Total label="Débito" value={totals.porPagamento.DEBITO} dotClassName="bg-debit" />
+              <Total label="Crédito" value={totals.porPagamento.CREDITO} dotClassName="bg-credit" />
               <Total label="Total" value={totals.total} strong />
             </div>
           )}

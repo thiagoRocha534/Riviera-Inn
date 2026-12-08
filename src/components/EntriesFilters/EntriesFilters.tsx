@@ -12,8 +12,8 @@ import { applyEntriesSearchAtom, clearEntriesSearchAtom, entriesSearchAtom } fro
 const SEARCH_DEBOUNCE_MS = 300
 
 /**
- * Busca da ficha aberta: procura o texto no apartamento, no hóspede, no
- * consumo e na observação ao mesmo tempo (tudo em memória, sem round-trip).
+ * Busca da ficha aberta: procura o texto no quarto, no hóspede e no
+ * responsável ao mesmo tempo (tudo em memória, sem round-trip).
  */
 function EntriesFilters() {
   const appliedSearch = useAtomValue(entriesSearchAtom)
@@ -42,7 +42,7 @@ function EntriesFilters() {
       <TextField
         value={search}
         onChange={(event) => setSearch(event.target.value)}
-        placeholder="Apto, hóspede ou consumo"
+        placeholder="Quarto, hóspede ou responsável"
         fullWidth
         slotProps={{
           htmlInput: {

@@ -42,7 +42,7 @@ function RowActions({ entry, hideEdit }: RowActionsProps) {
           <IconButton
             size="small"
             onClick={handle(() => openCheckout(entry))}
-            aria-label={`Registrar saída do apartamento ${entry.apartamento}`}
+            aria-label={`Registrar saída do quarto ${entry.apartamento}`}
             sx={{ color: 'primary.main', '&:hover': { bgcolor: 'primary.light' } }}
           >
             <LogoutRoundedIcon fontSize="small" />

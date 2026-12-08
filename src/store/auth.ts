@@ -71,8 +71,8 @@ function expireSession(token: string) {
 /* ------------------------------------------------------------------ */
 
 /**
- * Neste mock não há cliente HTTP de verdade; as chamadas abaixo só mantêm a
- * mesma interface que uma API real teria (ver utils/api.ts).
+ * Mantém o token do cliente HTTP (utils/api.ts) igual ao da sessão e
+ * encerra a sessão quando a API responde 401.
  */
 function syncTokenWithHttpClient() {
   setAuthToken(store.get(authTokenAtom))

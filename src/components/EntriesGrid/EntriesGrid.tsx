@@ -5,7 +5,7 @@ import useMediaQuery from '@mui/material/useMediaQuery'
 import type { Theme } from '@mui/material/styles'
 import { DataGrid } from '@mui/x-data-grid'
 import { ptBR } from '@mui/x-data-grid/locales'
-import { entryList, matchesShift } from '../../services/entries'
+import { dailyControl } from '../../services/entries'
 import {
   entriesSearchAtom,
   openEditEntryModalAtom,
@@ -30,7 +30,7 @@ const MAX_GRID_HEIGHT = HEADER_HEIGHT + ROW_HEIGHT * PAGE_SIZE + FOOTER_HEIGHT
 const MIN_GRID_HEIGHT = HEADER_HEIGHT + ROW_HEIGHT * 5 + FOOTER_HEIGHT
 
 /**
- * As linhas da ficha do dia (dia e noite juntos) dentro de um card, com a busca no
+ * As hospedagens do dia (GET /controle-diario) dentro de um card, com a busca no
  * topo. A ficha inteira vem de uma vez: busca e paginação acontecem no navegador.
  *
  * Desktop (md+): DataGrid. Mobile: lista de cards (EntriesCardList).
@@ -41,9 +41,11 @@ function EntriesGrid() {
   const openEdit = useSetAtom(openEditEntryModalAtom)
   const isMobile = useMediaQuery((theme: Theme) => theme.breakpoints.down('md'), { noSsr: true })
 
+  const shift = useAtomValue(sheetShiftFilterAtom)
+  // Mesma query do ShiftSummary: o React Query faz uma requisição só para os dois.
   const query = useQuery({
-    queryKey: ['entries', key.data],
-    queryFn: () => entryList(key),
+    queryKey: ['controle-diario', key.data, shift],
+    queryFn: () => dailyControl({ data: key.data, turno: shift }),
   })
 
   const errorMessage =
@@ -53,8 +55,7 @@ function EntriesGrid() {
         ? 'Não foi possível carregar a ficha. Tente novamente.'
         : null
 
-  const shift = useAtomValue(sheetShiftFilterAtom)
-  const all = (query.data ?? []).filter((entry) => matchesShift(entry, shift))
+  const all = query.data?.registros ?? []
   const rows = search ? all.filter((entry) => matchesEntrySearch(entry, search)) : all
 
   const gridHeight = Math.min(
