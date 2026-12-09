@@ -18,6 +18,25 @@ export function matchesShift(entry: Pick<Entry, 'turno'>, filter: ShiftFilterVal
   return filter === 'todos' || entry.turno === filter
 }
 
+/** Item consumido no quarto ("2 Cerveja lata a R$ 10,00"). Valores em centavos. */
+export type ConsumptionItem = {
+  id: number
+  descricao: string
+  quantidade: number
+  /** Valor unitário, em centavos. */
+  valorUnitario: number
+  /** quantidade × valorUnitario, calculado pela API. Em centavos. */
+  subtotal: number
+}
+
+/** Item no corpo de criação/atualização. Sem `id` = item novo. Valores em centavos. */
+export type ConsumptionItemInput = {
+  id?: number
+  descricao: string
+  quantidade: number
+  valorUnitario: number
+}
+
 /**
  * Uma hospedagem, no formato usado pelas telas. Valores em centavos (as
  * máscaras trabalham em centavos); a conversão de/para decimal fica aqui.
@@ -39,7 +58,9 @@ export type Entry = {
   responsavel: string
   /** Valor do quarto, em centavos. */
   valor: number
-  /** Consumo, em centavos. */
+  /** Itens consumidos no quarto. */
+  itensConsumo: ConsumptionItem[]
+  /** Soma dos subtotais dos itens, calculada pela API. Em centavos. */
   consumo: number
   /** valor + consumo, calculado pela API. Em centavos. */
   total: number
@@ -58,7 +79,8 @@ export type EntryInput = {
   entrada: string
   saida: string | null
   valor: number
-  consumo: number
+  /** Só os itens: subtotais, consumo e total são calculados pela API. */
+  itensConsumo: ConsumptionItemInput[]
   pagamento: PaymentMethod
 }
 
@@ -111,6 +133,21 @@ export type PeriodReportParams = {
 /* Formato da API                                                      */
 /* ------------------------------------------------------------------ */
 
+type ApiConsumptionItem = {
+  id: number
+  descricao: string
+  quantidade: number
+  valorUnitario: number
+  subtotal: number
+}
+
+type ApiConsumptionItemInput = {
+  id?: number
+  descricao: string
+  quantidade: number
+  valorUnitario: number
+}
+
 type ApiEntry = {
   id: number
   data: string
@@ -122,6 +159,7 @@ type ApiEntry = {
   horaEntrada: string
   horaSaida: string | null
   valorQuarto: number
+  itensConsumo?: ApiConsumptionItem[] | null
   consumo: number | null
   total: number
   formaPagamento: PaymentMethod
@@ -137,7 +175,7 @@ type ApiEntryInput = {
   horaEntrada: string
   horaSaida: string | null
   valorQuarto: number
-  consumo: number
+  itensConsumo: ApiConsumptionItemInput[]
   formaPagamento: PaymentMethod
 }
 
@@ -161,6 +199,13 @@ function fromApi(entry: ApiEntry): Entry {
     hospede: entry.hospede,
     responsavel: entry.responsavel,
     valor: toCentsNumber(entry.valorQuarto),
+    itensConsumo: (entry.itensConsumo ?? []).map((item) => ({
+      id: item.id,
+      descricao: item.descricao,
+      quantidade: item.quantidade,
+      valorUnitario: toCentsNumber(item.valorUnitario),
+      subtotal: toCentsNumber(item.subtotal),
+    })),
     consumo: toCentsNumber(entry.consumo),
     total: toCentsNumber(entry.total),
     pagamento: entry.formaPagamento,
@@ -178,7 +223,12 @@ function toApi(input: EntryInput): ApiEntryInput {
     horaEntrada: input.entrada,
     horaSaida: input.saida || null,
     valorQuarto: fromCents(input.valor),
-    consumo: fromCents(input.consumo),
+    itensConsumo: input.itensConsumo.map((item) => ({
+      ...(item.id !== undefined ? { id: item.id } : {}),
+      descricao: item.descricao.trim(),
+      quantidade: item.quantidade,
+      valorUnitario: fromCents(item.valorUnitario),
+    })),
     formaPagamento: input.pagamento,
   }
 }
@@ -302,7 +352,12 @@ export function entryCheckout(entry: Entry, input: CheckoutInput): Promise<Entry
     entrada: entry.entrada,
     saida: input.saida,
     valor: entry.valor,
-    consumo: entry.consumo,
+    itensConsumo: entry.itensConsumo.map(({ id, descricao, quantidade, valorUnitario }) => ({
+      id,
+      descricao,
+      quantidade,
+      valorUnitario,
+    })),
     pagamento: input.pagamento,
   })
 }

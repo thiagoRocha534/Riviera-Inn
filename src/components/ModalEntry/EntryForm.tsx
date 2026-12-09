@@ -17,7 +17,6 @@ import type { Entry, PaymentMethod, Shift } from '../../services/entries'
 import { roomList } from '../../services/rooms'
 import { sheetDateAtom } from '../../store'
 import { ApiError } from '../../utils/api'
-import { formatDate } from '../../utils/formatDate'
 import { formatCents, maskCurrency, toCents } from '../../utils/masks'
 import { nowTime } from '../../utils/time'
 import Section from '../FormSection/FormSection'
@@ -49,13 +48,12 @@ type EntryFormProps = {
  */
 function EntryForm({ entry, quartoId = null, onClose }: EntryFormProps) {
   const isEdit = entry !== undefined
+  // Nova entrada começa no dia aberto na tela; na edição, no dia da própria entrada.
   const currentDate = useAtomValue(sheetDateAtom)
-  // Na edição a entrada continua no dia dela, mesmo com outro dia aberto na tela.
-  const data = entry ? entry.data : currentDate
 
   // Nova entrada sempre começa com o responsável em branco.
   const [values, setValues] = useState<EntryFormValues>(() =>
-    entry ? valuesFromEntry(entry) : initialValues(nowTime(), quartoId, ''),
+    entry ? valuesFromEntry(entry) : initialValues(currentDate, nowTime(), quartoId, ''),
   )
   const [submitted, setSubmitted] = useState(false)
   const [apiErrors, setApiErrors] = useState<EntryFormErrors>({})
@@ -67,7 +65,7 @@ function EntryForm({ entry, quartoId = null, onClose }: EntryFormProps) {
 
   const mutation = useMutation({
     mutationFn: () =>
-      entry ? entryUpdate(entry.id, toPayload(values, data)) : entryCreate(toPayload(values, data)),
+      entry ? entryUpdate(entry.id, toPayload(values)) : entryCreate(toPayload(values)),
     onSuccess: () => {
       for (const queryKey of ENTRY_QUERY_KEYS) void queryClient.invalidateQueries({ queryKey })
       toast.success(isEdit ? 'Entrada atualizada com sucesso.' : 'Entrada registrada com sucesso.')
@@ -132,15 +130,24 @@ function EntryForm({ entry, quartoId = null, onClose }: EntryFormProps) {
     <form onSubmit={handleSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
       <div className="flex-1 overflow-x-hidden overflow-y-auto px-3 py-4 sm:px-6 sm:py-6">
         <div className="flex flex-col gap-3 sm:gap-5">
-          <p className="rounded-lg bg-light-blue px-3 py-2 text-[13px] text-riviera-blue">
-            Ficha de <strong>{formatDate(data)}</strong>.
-          </p>
-
           <Section
             title="Permanência"
-            description="Quarto, horários, turno, hóspede e responsável."
+            description="Data, quarto, horários, turno, hóspede e responsável."
             icon={<BedOutlinedIcon fontSize="small" />}
           >
+            <TextField
+              label="Data"
+              type="date"
+              value={values.data}
+              onChange={(event) => setField('data', event.target.value)}
+              error={!!errors.data}
+              helperText={errors.data}
+              required
+              disabled={disabled}
+              slotProps={{ inputLabel: { shrink: true } }}
+              className="col-span-2 sm:col-span-6"
+            />
+
             <TextField
               select
               label="Quarto"
@@ -292,9 +299,9 @@ function EntryForm({ entry, quartoId = null, onClose }: EntryFormProps) {
             icon={<LocalBarOutlinedIcon fontSize="small" />}
           >
             <ConsumptionField
-              value={values.consumo}
-              onChange={(consumo) => setField('consumo', consumo)}
-              error={errors.consumo}
+              items={values.itensConsumo}
+              onChange={(itens) => setField('itensConsumo', itens)}
+              error={errors.itensConsumo}
               disabled={disabled}
             />
           </Section>

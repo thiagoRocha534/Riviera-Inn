@@ -15,6 +15,7 @@ import PaymentChip from '../PaymentChip/PaymentChip'
 import ShiftChip from '../ShiftChip/ShiftChip'
 import ApartmentBadge from './ApartmentBadge'
 import EntriesEmptyState from './EntriesEmptyState'
+import { consumptionSummary } from './entrySummary'
 
 type EntriesCardListProps = {
   rows: Entry[]
@@ -83,6 +84,11 @@ function EntriesCardList({ rows, loading }: EntriesCardListProps) {
                     <span className="flex flex-wrap gap-x-2 text-[13px] text-content-muted tabular-nums">
                       <span className="whitespace-nowrap">Quarto {formatCents(row.valor)}</span>
                       <span className="whitespace-nowrap">Consumo {formatCents(row.consumo)}</span>
+                    </span>
+                  )}
+                  {row.itensConsumo.length > 0 && (
+                    <span className="truncate text-[13px] text-content-subtle">
+                      {consumptionSummary(row)}
                     </span>
                   )}
                   {open ? (

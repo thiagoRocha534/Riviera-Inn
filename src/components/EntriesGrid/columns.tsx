@@ -5,6 +5,7 @@ import PaymentChip from '../PaymentChip/PaymentChip'
 import ShiftChip from '../ShiftChip/ShiftChip'
 import ApartmentBadge from './ApartmentBadge'
 import RowActions from './RowActions'
+import { consumptionSummary } from './entrySummary'
 
 /**
  * Colunas na ordem da ficha: Quarto, Turno, Entrada, Hóspede, Saída, Valor quarto,
@@ -92,8 +93,12 @@ export const columns: GridColDef<Entry>[] = [
     headerAlign: 'right',
     cellClassName: 'cell-muted',
     valueGetter: (_value, row) => row.consumo,
-    renderCell: ({ value }) =>
-      value > 0 ? formatCents(value) : <span className="text-content-subtle">—</span>,
+    renderCell: ({ value, row }) =>
+      value > 0 ? (
+        <span title={consumptionSummary(row)}>{formatCents(value)}</span>
+      ) : (
+        <span className="text-content-subtle">—</span>
+      ),
   },
   {
     field: 'total',
