@@ -1,0 +1,12 @@
+node_modules
+dist
+dist-ssr
+.git
+.vercel
+.vscode
+.idea
+.claude
+*.log
+*.local
+Dockerfile
+.dockerignore
