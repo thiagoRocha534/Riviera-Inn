@@ -1,0 +1,46 @@
+server {
+    listen 80;
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # IP real do usuário quando há um proxy na frente deste container (Easypanel/VPS).
+    # Sem isto o backend enxergaria todos os usuários com o IP do proxy.
+    set_real_ip_from 10.0.0.0/8;
+    set_real_ip_from 172.16.0.0/12;
+    set_real_ip_from 192.168.0.0/16;
+    set_real_ip_from 127.0.0.1;
+    real_ip_header X-Forwarded-For;
+    real_ip_recursive on;
+
+    # O front fala com o backend pelo mesmo domínio: /api/* -> ${API_UPSTREAM}/*
+    # (mesmo papel do proxy do Vite em dev).
+    location /api/ {
+        proxy_pass ${API_UPSTREAM}/;
+        proxy_set_header Host $proxy_host;
+        # Envia o SNI quando o upstream é HTTPS.
+        proxy_ssl_server_name on;
+        # O backend tem CORS e recusa Origin fora de CORS_ORIGINS. Aqui a chamada
+        # é sempre do mesmo domínio, então o Origin não é repassado: o front
+        # funciona em qualquer domínio sem mexer no .env do backend.
+        proxy_set_header Origin "";
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # Arquivos com hash gerados pelo Vite podem ficar em cache indefinidamente.
+    location /assets/ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        try_files $uri =404;
+    }
+
+    # Fallback do SPA (React Router): qualquer rota desconhecida cai no index.html.
+    # no-cache: o navegador sempre confere o index.html, senão um deploy novo
+    # demoraria a chegar.
+    location / {
+        try_files $uri $uri/ /index.html;
+        add_header Cache-Control "no-cache";
+    }
+}

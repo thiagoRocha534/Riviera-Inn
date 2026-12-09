@@ -1,12 +1,13 @@
 node_modules
 dist
-dist-ssr
 .git
 .vercel
 .vscode
 .idea
 .claude
+# Arquivos .env locais seriam lidos pelo Vite e embutidos no bundle de produção.
+.env
+.env.*
+!.env.example
 *.log
-*.local
-Dockerfile
-.dockerignore
+.DS_Store

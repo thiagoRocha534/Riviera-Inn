@@ -6,8 +6,13 @@
  * 4xx e 5xx do mesmo jeito em todo lugar.
  */
 
-/** Base da API. Local via Docker: http://localhost:8082. Em produção, defina VITE_API_URL. */
-export const API_URL = (import.meta.env.VITE_API_URL ?? 'http://localhost:8082').replace(/\/+$/, '')
+/**
+ * Base da API. Sem VITE_API_URL, "/api" no mesmo domínio: o proxy do Vite (dev)
+ * e o nginx do container (produção) repassam para o backend.
+ * `||` e não `??`: no build Docker a variável chega como string vazia quando o
+ * --build-arg não é informado, e aí o front precisa cair em "/api".
+ */
+export const API_URL = (import.meta.env.VITE_API_URL || '/api').replace(/\/+$/, '')
 
 /** Tempo máximo de uma requisição antes de virar erro de TIMEOUT. */
 const REQUEST_TIMEOUT_MS = 15_000
@@ -97,7 +102,8 @@ type RequestOptions = {
 }
 
 function buildUrl(path: string, query?: Record<string, QueryValue>) {
-  const url = new URL(`${API_URL}${path}`)
+  // Base relativa ("/api") precisa da origem da página para virar URL absoluta.
+  const url = new URL(`${API_URL}${path}`, window.location.origin)
   for (const [key, value] of Object.entries(query ?? {})) {
     if (value === null || value === undefined || value === '') continue
     url.searchParams.set(key, String(value))

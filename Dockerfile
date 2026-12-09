@@ -1,23 +1,34 @@
-# ---------- Stage 1: build ----------
+# ---- build ----
+# node:22-alpine traz a versão 22 mais recente; o Rolldown (Vite 8) exige >= 22.12.
 FROM node:22-alpine AS build
 WORKDIR /app
 
-# Instala dependências (camada cacheada enquanto package*.json não mudar)
+# Só os manifestos antes do install, para a camada do npm ci ficar em cache
+# enquanto as dependências não mudam.
 COPY package.json package-lock.json ./
 RUN npm ci
 
-# Copia o código e gera o build de produção (tsc -b && vite build)
 COPY . .
+
+# Variáveis VITE_* são embutidas no bundle em tempo de build.
+# Vazia: o front chama "/api", que o nginx abaixo repassa para API_UPSTREAM.
+ARG VITE_API_URL
+ENV VITE_API_URL=${VITE_API_URL}
+
+# "tsc -b && vite build": a checagem de tipos também barra um build quebrado.
 RUN npm run build
 
-# ---------- Stage 2: runtime ----------
-FROM nginx:1.27-alpine AS runtime
+# ---- runtime ----
+FROM nginx:1.27-alpine
 
-# Config do Nginx com fallback de SPA (equivalente ao rewrite do vercel.json)
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+# Backend para onde o nginx repassa /api (só usado se VITE_API_URL ficar vazia).
+# Placeholder: troque pelo nome do serviço do backend na mesma rede Docker
+# (no Easypanel, defina API_UPSTREAM nas variáveis de ambiente do serviço).
+# Nunca use localhost: aqui dentro ele é o próprio nginx.
+ENV API_UPSTREAM=http://riviera-backend:8080
 
-# Arquivos estáticos gerados pelo Vite
+# A imagem oficial do nginx roda envsubst nos *.template ao iniciar.
+COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html
 
 EXPOSE 80
-CMD ["nginx", "-g", "daemon off;"]
