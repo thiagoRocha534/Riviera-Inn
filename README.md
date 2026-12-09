@@ -1,9 +1,8 @@
 # Riviera Inn -> Controle diário de entradas e saídas
 
-Front-end mockado (sem backend): os dados vivem em memória, no próprio app,
-para servir de referência visual e de fluxo. Digitaliza a ficha de papel
-"Controle diário de entradas e saídas" (apto, entrada, hóspede, saída, valor,
-forma de pagamento e consumo). Login de demonstração em `src/services/auth.ts`.
+Front-end do controle diário do Riviera Inn, integrado à API REST (Spring Boot + JWT).
+Digitaliza a ficha de papel "Controle diário de entradas e saídas": quarto, entrada,
+hóspede, saída, valor, consumo e forma de pagamento, com os totais calculados pelo backend.
 
 # Tecnologias usadas
 
@@ -14,6 +13,17 @@ forma de pagamento e consumo). Login de demonstração em `src/services/auth.ts`
 - Material UI (+ MUI X DataGrid)
 
 - Tailwind
+
+# API
+
+Por padrão o front chama `http://localhost:8082` (backend via Docker Compose).
+Para outro endereço, defina `VITE_API_URL` (ex.: num `.env.local`):
+
+```shell
+VITE_API_URL=http://localhost:8082
+```
+
+A origem do front (ex.: `http://localhost:5173`) precisa estar em `CORS_ORIGINS` no `.env` do backend.
 
 # Como instalar
 

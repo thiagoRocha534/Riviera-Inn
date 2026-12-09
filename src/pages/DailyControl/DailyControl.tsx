@@ -1,4 +1,5 @@
 import DailyControlHeader from '../../components/DailyControlHeader/DailyControlHeader'
+import RoomsBoard from '../../components/RoomsBoard/RoomsBoard'
 import EntriesGrid from '../../components/EntriesGrid/EntriesGrid'
 import SheetBar from '../../components/SheetBar/SheetBar'
 import ShiftSummary from '../../components/ShiftSummary/ShiftSummary'
@@ -14,6 +15,7 @@ function DailyControl() {
       <DailyControlHeader />
       <SheetBar />
       <ShiftSummary />
+      <RoomsBoard />
       <EntriesGrid />
       {/* Folga no fim da página para o botão flutuante não cobrir o último card. */}
       <div aria-hidden="true" className="h-16 sm:hidden" />

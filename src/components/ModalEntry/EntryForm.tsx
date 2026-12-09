@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { useAtom, useAtomValue } from 'jotai'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useAtomValue } from 'jotai'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import Button from '@mui/material/Button'
 import CircularProgress from '@mui/material/CircularProgress'
@@ -10,68 +10,84 @@ import TextField from '@mui/material/TextField'
 import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import BedOutlinedIcon from '@mui/icons-material/BedOutlined'
-import DarkModeOutlinedIcon from '@mui/icons-material/DarkModeOutlined'
-import LightModeOutlinedIcon from '@mui/icons-material/LightModeOutlined'
 import LocalBarOutlinedIcon from '@mui/icons-material/LocalBarOutlined'
 import PaymentsOutlinedIcon from '@mui/icons-material/PaymentsOutlined'
-import { APARTMENTS } from '../../constants/hotel'
-import { entryCreate, entryUpdate } from '../../services/entries'
+import { ENTRY_QUERY_KEYS, entryCreate, entryUpdate } from '../../services/entries'
 import type { Entry, PaymentMethod, Shift } from '../../services/entries'
-import { lastResponsibleAtom, sheetKeyAtom } from '../../store'
+import { roomList } from '../../services/rooms'
+import { sheetDateAtom } from '../../store'
 import { ApiError } from '../../utils/api'
-import { formatDate } from '../../utils/formatDate'
 import { formatCents, maskCurrency, toCents } from '../../utils/masks'
 import { nowTime } from '../../utils/time'
 import Section from '../FormSection/FormSection'
 import { PAYMENT_GRID_SX, PAYMENT_OPTIONS } from '../../constants/payment'
+import { SHIFT_OPTIONS } from '../../constants/shift'
 import ConsumptionField from './ConsumptionField'
-import { formTotal, initialValues, toPayload, validate, valuesFromEntry } from './entryFormValues'
-import type { EntryFormValues } from './entryFormValues'
+import {
+  NAME_MAX_LENGTH,
+  errorsFromApi,
+  formTotal,
+  initialValues,
+  toPayload,
+  validate,
+  valuesFromEntry,
+} from './entryFormValues'
+import type { EntryFormErrors, EntryFormValues } from './entryFormValues'
 
 type EntryFormProps = {
   /** Entrada a editar. Sem ela, o formulário registra uma nova. */
   entry?: Entry
-  /** Apartamento já escolhido. */
-  apartamento?: string | null
+  /** Quarto já escolhido (id), ao abrir pelo mapa de quartos. */
+  quartoId?: number | null
   onClose: () => void
 }
 
 /**
- * Formulário de entrada: registra ou, recebendo `entry`, edita uma linha da
- * ficha. Os blocos seguem a ficha: permanência, pagamento e consumo.
+ * Formulário de entrada: registra ou, recebendo `entry`, edita uma hospedagem.
+ * Os blocos seguem a ficha: permanência, pagamento e consumo.
  */
-function EntryForm({ entry, apartamento = null, onClose }: EntryFormProps) {
+function EntryForm({ entry, quartoId = null, onClose }: EntryFormProps) {
   const isEdit = entry !== undefined
-  const currentSheet = useAtomValue(sheetKeyAtom)
-  // Na edição a entrada continua na ficha dela, mesmo com outra ficha aberta na tela.
-  const sheet = entry ? { data: entry.data } : currentSheet
+  // Nova entrada começa no dia aberto na tela; na edição, no dia da própria entrada.
+  const currentDate = useAtomValue(sheetDateAtom)
 
-  const [lastResponsible, setLastResponsible] = useAtom(lastResponsibleAtom)
+  // Nova entrada sempre começa com o responsável em branco.
   const [values, setValues] = useState<EntryFormValues>(() =>
-    entry ? valuesFromEntry(entry) : initialValues(nowTime(), apartamento, lastResponsible),
+    entry ? valuesFromEntry(entry) : initialValues(currentDate, nowTime(), quartoId, ''),
   )
   const [submitted, setSubmitted] = useState(false)
-  const errors = submitted ? validate(values) : {}
+  const [apiErrors, setApiErrors] = useState<EntryFormErrors>({})
+  const errors = { ...(submitted ? validate(values) : {}), ...apiErrors }
+
+  const rooms = useQuery({ queryKey: ['rooms'], queryFn: roomList, staleTime: 0 })
 
   const queryClient = useQueryClient()
 
   const mutation = useMutation({
     mutationFn: () =>
-      entry
-        ? entryUpdate(entry.id, toPayload(values, sheet))
-        : entryCreate(toPayload(values, sheet)),
+      entry ? entryUpdate(entry.id, toPayload(values)) : entryCreate(toPayload(values)),
     onSuccess: () => {
-      // A próxima entrada já vem com este nome.
-      setLastResponsible(values.responsavel.trim())
-      void queryClient.invalidateQueries({ queryKey: ['entries'] })
-      void queryClient.invalidateQueries({ queryKey: ['period-report'] })
+      for (const queryKey of ENTRY_QUERY_KEYS) void queryClient.invalidateQueries({ queryKey })
       toast.success(isEdit ? 'Entrada atualizada com sucesso.' : 'Entrada registrada com sucesso.')
       onClose()
     },
     onError: (error) => {
-      if (error instanceof ApiError && error.status === 409) {
-        toast.error(error.message)
-        return
+      if (error instanceof ApiError) {
+        if (error.status === 409) {
+          // Quarto ocupado: a lista de quartos na tela está desatualizada.
+          void queryClient.invalidateQueries({ queryKey: ['rooms'] })
+          toast.error(error.message)
+          return
+        }
+        if (error.status === 400 && error.fieldErrors.length > 0) {
+          setApiErrors(errorsFromApi(error.fieldErrors))
+          toast.error('Confira os campos destacados.')
+          return
+        }
+        if (error.status === 404 || error.isNetworkError) {
+          toast.error(error.message)
+          return
+        }
       }
       toast.error(
         isEdit
@@ -83,6 +99,12 @@ function EntryForm({ entry, apartamento = null, onClose }: EntryFormProps) {
 
   function setField<K extends keyof EntryFormValues>(field: K, value: EntryFormValues[K]) {
     setValues((current) => ({ ...current, [field]: value }))
+    setApiErrors((current) => {
+      if (!(field in current)) return current
+      const next = { ...current }
+      delete next[field as keyof EntryFormErrors]
+      return next
+    })
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -93,36 +115,66 @@ function EntryForm({ entry, apartamento = null, onClose }: EntryFormProps) {
   }
 
   const disabled = mutation.isPending
+  const stillInRoom = !values.saida
+
+  /**
+   * Quarto ocupado não aceita outro hóspede em andamento (a API devolve 409).
+   * O quarto da própria entrada em edição continua liberado para ela.
+   */
+  function isRoomBlocked(room: { id: number; ocupado: boolean }) {
+    if (!room.ocupado || !stillInRoom) return false
+    return !(entry && entry.emAndamento && entry.quartoId === room.id)
+  }
 
   return (
     <form onSubmit={handleSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
       <div className="flex-1 overflow-x-hidden overflow-y-auto px-3 py-4 sm:px-6 sm:py-6">
         <div className="flex flex-col gap-3 sm:gap-5">
-          <p className="rounded-lg bg-light-blue px-3 py-2 text-[13px] text-riviera-blue">
-            Ficha de <strong>{formatDate(sheet.data)}</strong>.
-          </p>
-
           <Section
             title="Permanência"
-            description="Apartamento, horários, turno, hóspede e responsável."
+            description="Data, quarto, horários, turno, hóspede e responsável."
             icon={<BedOutlinedIcon fontSize="small" />}
           >
             <TextField
-              select
-              label="Apartamento"
-              value={values.apartamento}
-              onChange={(event) => setField('apartamento', event.target.value)}
-              error={!!errors.apartamento}
-              helperText={errors.apartamento}
+              label="Data"
+              type="date"
+              value={values.data}
+              onChange={(event) => setField('data', event.target.value)}
+              error={!!errors.data}
+              helperText={errors.data}
               required
               disabled={disabled}
+              slotProps={{ inputLabel: { shrink: true } }}
+              className="col-span-2 sm:col-span-6"
+            />
+
+            <TextField
+              select
+              label="Quarto"
+              value={rooms.data ? values.quartoId : ''}
+              onChange={(event) => setField('quartoId', event.target.value)}
+              error={!!errors.quartoId || rooms.isError}
+              helperText={
+                errors.quartoId ??
+                (rooms.isError ? 'Não foi possível carregar os quartos.' : undefined)
+              }
+              required
+              disabled={disabled || rooms.isPending}
               className="col-span-2"
             >
-              {APARTMENTS.map((apto) => (
-                <MenuItem key={apto} value={apto}>
-                  Apto {apto}
-                </MenuItem>
-              ))}
+              {(rooms.data ?? []).map((room) => {
+                const blocked = isRoomBlocked(room)
+                return (
+                  <MenuItem key={room.id} value={String(room.id)} disabled={blocked}>
+                    Quarto {room.numero}
+                    {blocked && (
+                      <span className="ml-2 truncate text-xs text-content-muted">
+                        · ocupado{room.hospedeAtual ? ` por ${room.hospedeAtual}` : ''}
+                      </span>
+                    )}
+                  </MenuItem>
+                )
+              })}
             </TextField>
 
             <TextField
@@ -157,26 +209,27 @@ function EntryForm({ entry, apartamento = null, onClose }: EntryFormProps) {
               aria-label="Turno"
               disabled={disabled}
               fullWidth
-              className="col-span-2"
-              sx={{ height: 56 }}
+              className="col-span-2 sm:col-span-6"
+              sx={{ height: 48 }}
             >
-              <ToggleButton value="dia" sx={{ gap: 1 }}>
-                <LightModeOutlinedIcon sx={{ fontSize: 18 }} />
-                Dia
-              </ToggleButton>
-              <ToggleButton value="noite" sx={{ gap: 1 }}>
-                <DarkModeOutlinedIcon sx={{ fontSize: 18 }} />
-                Noite
-              </ToggleButton>
+              {SHIFT_OPTIONS.map(([value, option]) => (
+                <ToggleButton key={value} value={value}>
+                  {option.label}
+                </ToggleButton>
+              ))}
             </ToggleButtonGroup>
 
             <TextField
               label="Hóspede"
               value={values.hospede}
               onChange={(event) => setField('hospede', event.target.value)}
-              placeholder="Nome (opcional)"
+              error={!!errors.hospede}
+              helperText={errors.hospede}
+              placeholder="Nome do hóspede"
+              required
               disabled={disabled}
-              className="col-span-2 sm:col-span-4"
+              slotProps={{ htmlInput: { maxLength: NAME_MAX_LENGTH } }}
+              className="col-span-2 sm:col-span-6"
             />
 
             <TextField
@@ -188,19 +241,20 @@ function EntryForm({ entry, apartamento = null, onClose }: EntryFormProps) {
               placeholder="Quem está registrando"
               required
               disabled={disabled}
+              slotProps={{ htmlInput: { maxLength: NAME_MAX_LENGTH } }}
               className="col-span-2 sm:col-span-6"
             />
           </Section>
 
           <Section
             title="Valor e pagamento"
-            description="Valor da permanência e a forma de pagamento."
+            description="Valor do quarto e a forma de pagamento."
             icon={<PaymentsOutlinedIcon fontSize="small" />}
           >
             <TextField
-              label="Valor da permanência"
+              label="Valor do quarto"
               value={maskCurrency(values.valor)}
-              onChange={(event) => setField('valor', toCents(event.target.value))}
+              onChange={(event) => setField('valor', toCents(event.target.value) || '0')}
               error={!!errors.valor}
               helperText={errors.valor}
               placeholder="R$ 0,00"
@@ -215,7 +269,7 @@ function EntryForm({ entry, apartamento = null, onClose }: EntryFormProps) {
                 value={values.pagamento || null}
                 exclusive
                 onChange={(_event, value: PaymentMethod | null) =>
-                  setField('pagamento', value ?? '')
+                  value && setField('pagamento', value)
                 }
                 aria-label="Forma de pagamento"
                 disabled={disabled}
@@ -231,33 +285,24 @@ function EntryForm({ entry, apartamento = null, onClose }: EntryFormProps) {
                   </ToggleButton>
                 ))}
               </ToggleButtonGroup>
-              <span className="px-3.5 text-xs text-content-muted">
-                Nenhuma marcada = ainda não pagou.
-              </span>
+              {errors.pagamento && (
+                <span role="alert" className="px-3.5 text-xs text-danger">
+                  {errors.pagamento}
+                </span>
+              )}
             </div>
           </Section>
 
           <Section
-            title="Consumo e observação"
+            title="Consumo"
             description="O que foi consumido no quarto entra no total."
             icon={<LocalBarOutlinedIcon fontSize="small" />}
           >
             <ConsumptionField
-              items={values.consumo}
-              onChange={(consumo) => setField('consumo', consumo)}
-              error={errors.consumo}
+              items={values.itensConsumo}
+              onChange={(itens) => setField('itensConsumo', itens)}
+              error={errors.itensConsumo}
               disabled={disabled}
-            />
-
-            <TextField
-              label="Observação"
-              value={values.observacao}
-              onChange={(event) => setField('observacao', event.target.value)}
-              placeholder="Algo a mais para o próximo turno saber"
-              multiline
-              minRows={2}
-              disabled={disabled}
-              className="col-span-2 sm:col-span-6"
             />
           </Section>
         </div>

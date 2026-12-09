@@ -7,7 +7,7 @@ import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlineRounded'
 import { CONSUMPTION_CATALOG } from '../../constants/hotel'
 import { formatCents, maskCurrency, onlyDigits, toCents } from '../../utils/masks'
-import { newConsumptionItem } from './entryFormValues'
+import { consumptionTotal, newConsumptionItem } from './entryFormValues'
 import type { ConsumptionFormItem } from './entryFormValues'
 
 type ConsumptionFieldProps = {
@@ -18,8 +18,8 @@ type ConsumptionFieldProps = {
 }
 
 /**
- * Consumo do quarto (o "1 coca 5,00" da coluna de observação). Os itens
- * comuns entram com um clique; somar de novo o mesmo item aumenta a quantidade.
+ * Itens consumidos no quarto (vão em `itensConsumo`). Os comuns entram com
+ * um clique; somar de novo o mesmo item aumenta a quantidade.
  */
 function ConsumptionField({ items, onChange, error, disabled }: ConsumptionFieldProps) {
   function update(key: string, patch: Partial<ConsumptionFormItem>) {
@@ -34,6 +34,8 @@ function ConsumptionField({ items, onChange, error, disabled }: ConsumptionField
     }
     onChange([...items, newConsumptionItem(descricao, String(valorUnitario))])
   }
+
+  const total = consumptionTotal(items)
 
   return (
     <div className="col-span-2 flex flex-col gap-4 sm:col-span-6">
@@ -81,7 +83,7 @@ function ConsumptionField({ items, onChange, error, disabled }: ConsumptionField
                 size="small"
                 value={maskCurrency(item.valorUnitario)}
                 onChange={(event) =>
-                  update(item.key, { valorUnitario: toCents(event.target.value) })
+                  update(item.key, { valorUnitario: toCents(event.target.value) || '0' })
                 }
                 placeholder="R$ 0,00"
                 disabled={disabled}
@@ -115,15 +117,21 @@ function ConsumptionField({ items, onChange, error, disabled }: ConsumptionField
         </p>
       )}
 
-      <Button
-        variant="outlined"
-        onClick={() => onChange([...items, newConsumptionItem()])}
-        disabled={disabled}
-        startIcon={<AddRoundedIcon />}
-        sx={{ alignSelf: 'flex-start' }}
-      >
-        Outro item
-      </Button>
+      <div className="flex items-center justify-between gap-3">
+        <Button
+          variant="outlined"
+          onClick={() => onChange([...items, newConsumptionItem()])}
+          disabled={disabled}
+          startIcon={<AddRoundedIcon />}
+        >
+          Outro item
+        </Button>
+        {items.length > 0 && (
+          <span className="text-sm text-content-muted tabular-nums">
+            Consumo: <strong className="text-content">{formatCents(total)}</strong>
+          </span>
+        )}
+      </div>
     </div>
   )
 }

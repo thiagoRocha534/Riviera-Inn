@@ -4,7 +4,6 @@ import IconButton from '@mui/material/IconButton'
 import Skeleton from '@mui/material/Skeleton'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlineRounded'
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded'
-import { consumptionTotal, entryTotal } from '../../services/entries'
 import type { Entry } from '../../services/entries'
 import {
   openCheckoutDialogAtom,
@@ -54,7 +53,6 @@ function EntriesCardList({ rows, loading }: EntriesCardListProps) {
   return (
     <ul className="divide-y divide-line">
       {rows.map((row) => {
-        const consumo = consumptionSummary(row)
         const open = row.saida === null
 
         return (
@@ -68,11 +66,9 @@ function EntriesCardList({ rows, loading }: EntriesCardListProps) {
                 <ApartmentBadge value={row.apartamento} active={open} />
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="truncate font-semibold">
-                      {row.hospede ?? <span className="text-content-subtle">—</span>}
-                    </span>
+                    <span className="truncate font-semibold">{row.hospede}</span>
                     <span className="shrink-0 font-semibold tabular-nums">
-                      {formatCents(entryTotal(row))}
+                      {formatCents(row.total)}
                     </span>
                   </div>
                   <span className="flex items-center gap-2 text-sm text-content-muted tabular-nums">
@@ -84,17 +80,16 @@ function EntriesCardList({ rows, loading }: EntriesCardListProps) {
                       Resp.: {row.responsavel}
                     </span>
                   )}
-                  {consumo && (
-                    <>
-                      {/* Cada parte fica inteira; se não couber, a segunda desce de linha. */}
-                      <span className="flex flex-wrap gap-x-2 text-[13px] text-content-muted tabular-nums">
-                        <span className="whitespace-nowrap">Quarto {formatCents(row.valor)}</span>
-                        <span className="whitespace-nowrap">
-                          Consumo {formatCents(consumptionTotal(row))}
-                        </span>
-                      </span>
-                      <span className="truncate text-[13px] text-content-subtle">{consumo}</span>
-                    </>
+                  {row.consumo > 0 && (
+                    <span className="flex flex-wrap gap-x-2 text-[13px] text-content-muted tabular-nums">
+                      <span className="whitespace-nowrap">Quarto {formatCents(row.valor)}</span>
+                      <span className="whitespace-nowrap">Consumo {formatCents(row.consumo)}</span>
+                    </span>
+                  )}
+                  {row.itensConsumo.length > 0 && (
+                    <span className="truncate text-[13px] text-content-subtle">
+                      {consumptionSummary(row)}
+                    </span>
                   )}
                   {open ? (
                     <span className="mt-0.5 inline-flex h-6 w-fit items-center gap-1.5 rounded-full bg-light-blue px-2.5 text-xs font-semibold text-riviera-blue">
@@ -105,18 +100,16 @@ function EntriesCardList({ rows, loading }: EntriesCardListProps) {
                       Em uso
                     </span>
                   ) : (
-                    row.pagamento && (
-                      <span className="mt-0.5">
-                        <PaymentChip value={row.pagamento} />
-                      </span>
-                    )
+                    <span className="mt-0.5">
+                      <PaymentChip value={row.pagamento} />
+                    </span>
                   )}
                 </div>
               </button>
 
               <IconButton
                 onClick={() => openDelete(row)}
-                aria-label={`Excluir entrada do apartamento ${row.apartamento}`}
+                aria-label={`Excluir entrada do quarto ${row.apartamento}`}
                 sx={{
                   position: 'absolute',
                   top: 6,

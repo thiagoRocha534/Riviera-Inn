@@ -12,7 +12,9 @@ import TextField from '@mui/material/TextField'
 import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded'
-import { entryCheckout, entryTotal } from '../../services/entries'
+import { ENTRY_QUERY_KEYS, entryCheckout } from '../../services/entries'
+import { ApiError } from '../../utils/api'
+
 import type { Entry, PaymentMethod } from '../../services/entries'
 import { checkoutDialogAtom, closeCheckoutDialogAtom } from '../../store'
 import { formatCents } from '../../utils/masks'
@@ -33,14 +35,18 @@ function CheckoutForm({ entry, onClose }: CheckoutFormProps) {
   const queryClient = useQueryClient()
 
   const mutation = useMutation({
-    mutationFn: () => entryCheckout(entry.id, { saida, pagamento: pagamento! }),
+    mutationFn: () => entryCheckout(entry, { saida, pagamento: pagamento! }),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['entries'] })
-      void queryClient.invalidateQueries({ queryKey: ['period-report'] })
-      toast.success(`Saída do apartamento ${entry.apartamento} registrada.`)
+      for (const queryKey of ENTRY_QUERY_KEYS) void queryClient.invalidateQueries({ queryKey })
+      toast.success(`Saída do quarto ${entry.apartamento} registrada. O quarto foi liberado.`)
       onClose()
     },
-    onError: () => toast.error('Erro inesperado ao registrar a saída, tente novamente.'),
+    onError: (error) =>
+      toast.error(
+        error instanceof ApiError && error.status < 500
+          ? error.message
+          : 'Erro inesperado ao registrar a saída, tente novamente.',
+      ),
   })
 
   const pending = mutation.isPending
@@ -60,20 +66,18 @@ function CheckoutForm({ entry, onClose }: CheckoutFormProps) {
         </div>
 
         <DialogTitle id="checkout-title" className="p-0! text-content" sx={{ fontWeight: 600 }}>
-          Registrar saída · Apto {entry.apartamento}
+          Registrar saída · Quarto {entry.apartamento}
         </DialogTitle>
 
         <p className="mt-1 text-sm text-content-muted">
-          {entry.hospede ?? '—'} · entrada às {entry.entrada}
+          {entry.hospede} · entrada às {entry.entrada}
         </p>
 
         <div className="mt-4 flex w-full items-center justify-between gap-3 rounded-xl bg-canvas px-4 py-3 sm:mt-5">
           <span className="text-left text-sm text-content-muted">
             {saida ? `Permanência de ${stayDuration(entry.entrada, saida)}` : 'Total'}
           </span>
-          <span className="text-lg font-semibold tabular-nums">
-            {formatCents(entryTotal(entry))}
-          </span>
+          <span className="text-lg font-semibold tabular-nums">{formatCents(entry.total)}</span>
         </div>
 
         <div className="mt-4 flex w-full flex-col gap-4 text-left sm:mt-5">

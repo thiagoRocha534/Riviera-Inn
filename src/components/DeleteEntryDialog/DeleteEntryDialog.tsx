@@ -9,8 +9,9 @@ import DialogTitle from '@mui/material/DialogTitle'
 import Button from '@mui/material/Button'
 import CircularProgress from '@mui/material/CircularProgress'
 import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded'
-import { entryDelete } from '../../services/entries'
+import { ENTRY_QUERY_KEYS, entryDelete } from '../../services/entries'
 import { closeDeleteEntryDialogAtom, deleteEntryDialogAtom } from '../../store'
+import { ApiError } from '../../utils/api'
 
 /**
  * Confirmação de exclusão de uma linha da ficha.
@@ -26,13 +27,16 @@ function DeleteEntryDialog() {
   const mutation = useMutation({
     mutationFn: entryDelete,
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['entries'] })
-      void queryClient.invalidateQueries({ queryKey: ['period-report'] })
-      toast.success('Entrada excluída com sucesso.')
+      for (const queryKey of ENTRY_QUERY_KEYS) void queryClient.invalidateQueries({ queryKey })
+      toast.success('Entrada excluída. O quarto foi liberado.')
       close()
     },
-    onError: () => {
-      toast.error('Erro inesperado ao excluir a entrada, tente novamente.')
+    onError: (error) => {
+      toast.error(
+        error instanceof ApiError && error.status === 404
+          ? error.message
+          : 'Erro inesperado ao excluir a entrada, tente novamente.',
+      )
     },
   })
 
@@ -64,9 +68,10 @@ function DeleteEntryDialog() {
         <DialogContentText id="delete-entry-description" sx={{ mt: 1 }}>
           {entry && (
             <>
-              A entrada do <strong>apto {entry.apartamento}</strong> às{' '}
+              A entrada do <strong>quarto {entry.apartamento}</strong> às{' '}
               <strong>{entry.entrada}</strong>
-              {entry.hospede ? ` (${entry.hospede})` : ''} será removida da ficha.{' '}
+              {entry.hospede ? ` (${entry.hospede})` : ''} será removida da ficha e o quarto
+              liberado.{' '}
             </>
           )}
           Tem certeza? Essa ação não pode ser desfeita.

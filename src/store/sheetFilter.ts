@@ -10,7 +10,7 @@ import { today } from '../utils/today'
  */
 export const sheetDateAtom = atom(today())
 
-/** Filtro de turno da ficha aberta: o grid e o resumo mostram só as entradas dele. */
+/** Filtro de turno da ficha aberta: vai como `turno` no GET /controle-diario. */
 export const sheetShiftFilterAtom = atom<ShiftFilterValue>('todos')
 
 /** A data num objeto, para usar direto como chave de query e de ficha. */

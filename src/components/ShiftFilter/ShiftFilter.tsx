@@ -1,5 +1,6 @@
 import MenuItem from '@mui/material/MenuItem'
 import TextField from '@mui/material/TextField'
+import { SHIFT_OPTIONS } from '../../constants/shift'
 import type { ShiftFilterValue } from '../../services/entries'
 
 type ShiftFilterProps = {
@@ -8,7 +9,7 @@ type ShiftFilterProps = {
   className?: string
 }
 
-/** Filtro de turno usado no controle diário e no fechamento: todos, só dia ou só noite. */
+/** Filtro de turno usado no controle diário e no fechamento: todos ou um só turno. */
 function ShiftFilter({ value, onChange, className }: ShiftFilterProps) {
   return (
     <TextField
@@ -20,9 +21,12 @@ function ShiftFilter({ value, onChange, className }: ShiftFilterProps) {
       slotProps={{ input: { sx: { height: 44 } } }}
       className={className}
     >
-      <MenuItem value="todos">Dia e noite</MenuItem>
-      <MenuItem value="dia">Dia</MenuItem>
-      <MenuItem value="noite">Noite</MenuItem>
+      <MenuItem value="todos">Todos os turnos</MenuItem>
+      {SHIFT_OPTIONS.map(([key, option]) => (
+        <MenuItem key={key} value={key}>
+          {option.label}
+        </MenuItem>
+      ))}
     </TextField>
   )
 }

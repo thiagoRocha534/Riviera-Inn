@@ -7,7 +7,7 @@ import TextField from '@mui/material/TextField'
 import Button from '@mui/material/Button'
 import Alert from '@mui/material/Alert'
 import CircularProgress from '@mui/material/CircularProgress'
-import { DEMO_CREDENTIALS, login } from '../../services/auth'
+import { login } from '../../services/auth'
 import { signInAtom } from '../../store'
 import { ApiError } from '../../utils/api'
 import Brand from '../../components/Brand/Brand'
@@ -40,8 +40,7 @@ function loginErrorMessage(error: Error) {
  * Tela de login. Card centralizado com e-mail, senha e o botão de entrar.
  *
  * O token vai para o `signInAtom`, que persiste a sessão — esta página não
- * fala com o localStorage direto. Mock sem backend: só o usuário de
- * demonstração (DEMO_CREDENTIALS) consegue entrar.
+ * fala com o localStorage direto. Autentica no POST /auth/login da API.
  */
 function Login() {
   const [email, setEmail] = useState('')
@@ -77,9 +76,6 @@ function Login() {
         <div className="mb-6">
           <h1 className="text-xl font-semibold tracking-tight">Entrar</h1>
           <p className="mt-1 text-sm text-content-muted">Acesse com seu e-mail e senha.</p>
-          <p className="mt-3 rounded-lg bg-light-blue px-3 py-2 text-xs text-riviera-blue">
-            Demonstração: {DEMO_CREDENTIALS.email} / {DEMO_CREDENTIALS.senha}
-          </p>
         </div>
 
         {/* noValidate: quem valida e escreve as mensagens é o app, não o navegador. */}

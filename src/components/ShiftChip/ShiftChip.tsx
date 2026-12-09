@@ -1,26 +1,29 @@
 import DarkModeOutlinedIcon from '@mui/icons-material/DarkModeOutlined'
 import LightModeOutlinedIcon from '@mui/icons-material/LightModeOutlined'
+import WbTwilightOutlinedIcon from '@mui/icons-material/WbTwilightOutlined'
+import { SHIFTS } from '../../constants/shift'
 import type { Shift } from '../../services/entries'
 
 type ShiftChipProps = {
   value: Shift
 }
 
-/** Turno da entrada: sol âmbar para dia, lua azul para noite. */
+const ICONS = {
+  MANHA: LightModeOutlinedIcon,
+  TARDE: WbTwilightOutlinedIcon,
+  NOITE: DarkModeOutlinedIcon,
+} as const
+
+/** Turno da entrada: manhã, tarde ou noite, cada um com ícone e cor próprios. */
 function ShiftChip({ value }: ShiftChipProps) {
-  const isDay = value === 'dia'
+  const { label, className } = SHIFTS[value]
+  const Icon = ICONS[value]
   return (
     <span
-      className={`inline-flex h-6 items-center gap-1 rounded-full px-2 text-xs font-semibold ${
-        isDay ? 'bg-pending-light text-pending' : 'bg-light-blue text-riviera-blue'
-      }`}
+      className={`inline-flex h-6 items-center gap-1 rounded-full px-2 text-xs font-semibold ${className}`}
     >
-      {isDay ? (
-        <LightModeOutlinedIcon sx={{ fontSize: 14 }} aria-hidden="true" />
-      ) : (
-        <DarkModeOutlinedIcon sx={{ fontSize: 14 }} aria-hidden="true" />
-      )}
-      {isDay ? 'Dia' : 'Noite'}
+      <Icon sx={{ fontSize: 14 }} aria-hidden="true" />
+      {label}
     </span>
   )
 }

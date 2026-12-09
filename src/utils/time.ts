@@ -23,8 +23,10 @@ export function stayDuration(entrada: string, saida: string) {
   return `${hours}h${String(minutes).padStart(2, '0')}`
 }
 
-/** Turno sugerido pela hora: dia das 06:00 às 17:59, noite no resto. */
-export function shiftForTime(time: string): 'dia' | 'noite' {
+/** Turno sugerido pela hora: manhã 06:00–11:59, tarde 12:00–17:59, noite no resto. */
+export function shiftForTime(time: string): 'MANHA' | 'TARDE' | 'NOITE' {
   const minutes = toMinutes(time)
-  return minutes >= 6 * 60 && minutes < 18 * 60 ? 'dia' : 'noite'
+  if (minutes >= 6 * 60 && minutes < 12 * 60) return 'MANHA'
+  if (minutes >= 12 * 60 && minutes < 18 * 60) return 'TARDE'
+  return 'NOITE'
 }

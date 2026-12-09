@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 import Skeleton from '@mui/material/Skeleton'
-import { consumptionTotal, entryTotal } from '../../services/entries'
 import type { Entry } from '../../services/entries'
 import { formatDate } from '../../utils/formatDate'
 import { formatCents } from '../../utils/masks'
@@ -42,7 +41,7 @@ function PeriodReportCardList({ rows, loading, onOpen, empty }: PeriodReportCard
   return (
     <ul className="divide-y divide-line">
       {rows.map((row) => {
-        const consumo = consumptionTotal(row)
+        const consumo = row.consumo
         return (
           <li key={row.id}>
             <button
@@ -53,11 +52,9 @@ function PeriodReportCardList({ rows, loading, onOpen, empty }: PeriodReportCard
               <ApartmentBadge value={row.apartamento} active={row.saida === null} />
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <div className="flex items-baseline justify-between gap-2">
-                  <span className="truncate font-semibold">
-                    {row.hospede ?? <span className="text-content-subtle">—</span>}
-                  </span>
+                  <span className="truncate font-semibold">{row.hospede}</span>
                   <span className="shrink-0 font-semibold tabular-nums">
-                    {formatCents(entryTotal(row))}
+                    {formatCents(row.total)}
                   </span>
                 </div>
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-content-muted tabular-nums">
@@ -76,11 +73,9 @@ function PeriodReportCardList({ rows, loading, onOpen, empty }: PeriodReportCard
                     <span className="whitespace-nowrap">Consumo {formatCents(consumo)}</span>
                   </span>
                 )}
-                {row.pagamento && (
-                  <span className="mt-0.5">
-                    <PaymentChip value={row.pagamento} />
-                  </span>
-                )}
+                <span className="mt-0.5">
+                  <PaymentChip value={row.pagamento} />
+                </span>
               </div>
             </button>
           </li>

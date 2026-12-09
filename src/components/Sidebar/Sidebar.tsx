@@ -6,7 +6,8 @@ import Tooltip from '@mui/material/Tooltip'
 import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined'
 import DateRangeOutlinedIcon from '@mui/icons-material/DateRangeOutlined'
 import LogoutIcon from '@mui/icons-material/Logout'
-import { openSignOutDialogAtom, userEmailAtom } from '../../store'
+import PersonAddAltOutlinedIcon from '@mui/icons-material/PersonAddAltOutlined'
+import { openRegisterUserDialogAtom, openSignOutDialogAtom, userEmailAtom } from '../../store'
 import Brand from '../Brand/Brand'
 
 export const SIDEBAR_WIDTH = 248
@@ -31,6 +32,7 @@ const navActiveClass = 'bg-light-blue text-riviera-blue'
  */
 function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
   const openSignOut = useSetAtom(openSignOutDialogAtom)
+  const openRegisterUser = useSetAtom(openRegisterUserDialogAtom)
   const email = useAtomValue(userEmailAtom)
 
   /** No mobile a gaveta fecha antes de abrir a modal, para não ficar por trás dela. */
@@ -63,6 +65,8 @@ function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
         <NavLink
           to="/fechamento-por-periodo"
           onClick={onMobileClose}
+          // Oculto por enquanto; a rota continua existindo.
+          style={{ display: 'none' }}
           className={({ isActive }) =>
             `${navItemClass} ${isActive ? navActiveClass : navIdleClass}`
           }
@@ -70,6 +74,16 @@ function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
           <DateRangeOutlinedIcon sx={{ fontSize: 20 }} aria-hidden="true" />
           Fechamento por período
         </NavLink>
+        <button
+          type="button"
+          onClick={() => select(openRegisterUser)}
+          className={`${navItemClass} ${navIdleClass}`}
+          // Oculto por enquanto; a modal continua montada no Layout.
+          style={{ display: 'none' }}
+        >
+          <PersonAddAltOutlinedIcon sx={{ fontSize: 20 }} aria-hidden="true" />
+          Cadastrar usuário
+        </button>
       </nav>
 
       {/* Usuário e Sair no rodapé, longe das ações do dia a dia. */}

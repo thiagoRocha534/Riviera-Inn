@@ -5,18 +5,18 @@ export const PAYMENT_METHODS: Record<
   PaymentMethod,
   { label: string; className: string; dotClassName: string }
 > = {
-  dinheiro: {
+  DINHEIRO: {
     label: 'Dinheiro',
     className: 'bg-cash-light text-cash',
     dotClassName: 'bg-cash',
   },
-  pix: { label: 'Pix', className: 'bg-pix-light text-pix', dotClassName: 'bg-pix' },
-  debito: {
+  PIX: { label: 'Pix', className: 'bg-pix-light text-pix', dotClassName: 'bg-pix' },
+  DEBITO: {
     label: 'Débito',
     className: 'bg-debit-light text-debit',
     dotClassName: 'bg-debit',
   },
-  credito: {
+  CREDITO: {
     label: 'Crédito',
     className: 'bg-credit-light text-credit',
     dotClassName: 'bg-credit',

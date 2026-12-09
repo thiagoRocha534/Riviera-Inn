@@ -1,5 +1,4 @@
 import type { GridColDef } from '@mui/x-data-grid'
-import { consumptionTotal, entryTotal } from '../../services/entries'
 import type { Entry } from '../../services/entries'
 import { formatDate } from '../../utils/formatDate'
 import { formatCents } from '../../utils/masks'
@@ -47,8 +46,8 @@ export const columns: GridColDef<Entry>[] = [
   },
   {
     field: 'apartamento',
-    headerName: 'Apto',
-    width: 62,
+    headerName: 'Quarto',
+    width: 70,
     renderCell: ({ row }) => <ApartmentBadge value={row.apartamento} active={row.saida === null} />,
   },
   {
@@ -93,8 +92,8 @@ export const columns: GridColDef<Entry>[] = [
       ),
   },
   money('valor', 'Valor quarto', (row) => row.valor, 102),
-  money('consumoTotal', 'Consumo', consumptionTotal, 82),
-  money('total', 'Total', entryTotal, 88, 'cell-strong'),
+  money('consumoTotal', 'Consumo', (row) => row.consumo, 82),
+  money('total', 'Total', (row) => row.total, 88, 'cell-strong'),
   {
     field: 'pagamento',
     headerName: 'Pagamento',

@@ -1,21 +1,21 @@
 import type { GridColDef } from '@mui/x-data-grid'
-import { consumptionTotal, entryTotal } from '../../services/entries'
 import type { Entry } from '../../services/entries'
 import { formatCents } from '../../utils/masks'
 import PaymentChip from '../PaymentChip/PaymentChip'
 import ShiftChip from '../ShiftChip/ShiftChip'
 import ApartmentBadge from './ApartmentBadge'
 import RowActions from './RowActions'
+import { consumptionSummary } from './entrySummary'
 
 /**
- * Colunas na ordem da ficha: Apto, Turno, Entrada, Hóspede, Saída, Valor quarto,
- * Consumo, Total e Pagamento. A observação fica só no painel da entrada.
+ * Colunas na ordem da ficha: Quarto, Turno, Entrada, Hóspede, Saída, Valor quarto,
+ * Consumo, Total e Pagamento.
  */
 export const columns: GridColDef<Entry>[] = [
   {
     field: 'apartamento',
-    headerName: 'Apto',
-    width: 62,
+    headerName: 'Quarto',
+    width: 70,
     renderCell: ({ row }) => <ApartmentBadge value={row.apartamento} active={row.saida === null} />,
   },
   {
@@ -92,9 +92,13 @@ export const columns: GridColDef<Entry>[] = [
     align: 'right',
     headerAlign: 'right',
     cellClassName: 'cell-muted',
-    valueGetter: (_value, row) => consumptionTotal(row),
-    renderCell: ({ value }) =>
-      value > 0 ? formatCents(value) : <span className="text-content-subtle">—</span>,
+    valueGetter: (_value, row) => row.consumo,
+    renderCell: ({ value, row }) =>
+      value > 0 ? (
+        <span title={consumptionSummary(row)}>{formatCents(value)}</span>
+      ) : (
+        <span className="text-content-subtle">—</span>
+      ),
   },
   {
     field: 'total',
@@ -103,7 +107,7 @@ export const columns: GridColDef<Entry>[] = [
     align: 'right',
     headerAlign: 'right',
     cellClassName: 'cell-strong',
-    valueGetter: (_value, row) => entryTotal(row),
+    valueGetter: (_value, row) => row.total,
     valueFormatter: (value: number) => formatCents(value),
   },
   {
