@@ -1,4 +1,5 @@
 import { apiRequest, fromCents, toCentsNumber } from '../utils/api'
+import { stayPriceFor } from '../utils/stayPrice'
 
 /** Forma de pagamento (enum FormaPagamento da API). */
 export type PaymentMethod = 'DINHEIRO' | 'PIX' | 'DEBITO' | 'CREDITO'
@@ -64,7 +65,8 @@ export type Entry = {
   consumo: number
   /** valor + consumo, calculado pela API. Em centavos. */
   total: number
-  pagamento: PaymentMethod
+  /** null = pagamento pendente (só é obrigatório na saída). */
+  pagamento: PaymentMethod | null
   /** Calculado pela API: true enquanto não houver hora de saída. */
   emAndamento: boolean
 }
@@ -81,12 +83,15 @@ export type EntryInput = {
   valor: number
   /** Só os itens: subtotais, consumo e total são calculados pela API. */
   itensConsumo: ConsumptionItemInput[]
-  pagamento: PaymentMethod
+  /** null = pagamento pendente. Com `saida` preenchida a API exige a forma de pagamento. */
+  pagamento: PaymentMethod | null
 }
 
 export type CheckoutInput = {
   saida: string
   pagamento: PaymentMethod
+  /** Valor do quarto fechado na saída (pelo tempo), em centavos. */
+  valor: number
 }
 
 /** Totais por forma de pagamento, em centavos. */
@@ -162,7 +167,7 @@ type ApiEntry = {
   itensConsumo?: ApiConsumptionItem[] | null
   consumo: number | null
   total: number
-  formaPagamento: PaymentMethod
+  formaPagamento: PaymentMethod | null
   emAndamento: boolean
 }
 
@@ -176,7 +181,7 @@ type ApiEntryInput = {
   horaSaida: string | null
   valorQuarto: number
   itensConsumo: ApiConsumptionItemInput[]
-  formaPagamento: PaymentMethod
+  formaPagamento: PaymentMethod | null
 }
 
 type ApiDailyControl = {
@@ -229,7 +234,7 @@ function toApi(input: EntryInput): ApiEntryInput {
       quantidade: item.quantidade,
       valorUnitario: fromCents(item.valorUnitario),
     })),
-    formaPagamento: input.pagamento,
+    formaPagamento: input.pagamento ?? null,
   }
 }
 
@@ -249,7 +254,11 @@ export type PeriodTotals = {
   porPagamento: PaymentTotals
 }
 
-/** Soma os totais já calculados pela API em cada registro. */
+/**
+ * Soma os totais já calculados pela API em cada registro. Como no
+ * /controle-diario, entrada sem forma de pagamento (pendente) não entra no
+ * total recebido nem nos totais por forma de pagamento.
+ */
 export function computeTotals(entries: Entry[]): PeriodTotals {
   const totals: PeriodTotals = {
     entradas: entries.length,
@@ -262,6 +271,7 @@ export function computeTotals(entries: Entry[]): PeriodTotals {
   for (const entry of entries) {
     if (entry.emAndamento) totals.emUso++
     totals.consumo += entry.consumo
+    if (!entry.pagamento) continue
     totals.total += entry.total
     totals.porPagamento[entry.pagamento] += entry.total
   }
@@ -351,7 +361,7 @@ export function entryCheckout(entry: Entry, input: CheckoutInput): Promise<Entry
     responsavel: entry.responsavel,
     entrada: entry.entrada,
     saida: input.saida,
-    valor: entry.valor,
+    valor: input.valor,
     itensConsumo: entry.itensConsumo.map(({ id, descricao, quantidade, valorUnitario }) => ({
       id,
       descricao,
@@ -360,6 +370,16 @@ export function entryCheckout(entry: Entry, input: CheckoutInput): Promise<Entry
     })),
     pagamento: input.pagamento,
   })
+}
+
+/**
+ * Entrada com o valor do quarto ao vivo: enquanto o quarto estiver aberto, o
+ * valor gravado é só o inicial, então a tela mostra o valor pelo tempo até agora.
+ */
+export function withLiveValue(entry: Entry, now = new Date()): Entry {
+  if (!entry.emAndamento) return entry
+  const valor = stayPriceFor(entry.data, entry.entrada, null, now)
+  return { ...entry, valor, total: valor + entry.consumo }
 }
 
 /** DELETE /hospedagens/{id} — 204. A exclusão também libera o quarto. */

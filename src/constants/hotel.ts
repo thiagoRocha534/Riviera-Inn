@@ -4,8 +4,22 @@ export const HOTEL = {
   sheetTitle: 'Controle diário de entradas e saídas',
 } as const
 
-/** Valor padrão da permanência, em centavos (R$ 60,00 na ficha). */
-export const DEFAULT_STAY_PRICE = 6000
+/**
+ * Tabela de preço por tempo de permanência (valores em centavos).
+ * Até 30 min = R$ 60,00; passou de 30 min (com tolerância) = 1 hora, R$ 120,00;
+ * cada hora a mais soma R$ 60,00. A tolerância vale para cada virada.
+ */
+export const STAY_PRICING = {
+  firstPeriodMinutes: 30,
+  firstPeriodPrice: 6000,
+  firstHourPrice: 12000,
+  extraHourPrice: 6000,
+  /** 30/35: até 35 min ainda conta como 30 min. */
+  toleranceMinutes: 5,
+} as const
+
+/** Valor inicial da permanência, em centavos (1º período, R$ 60,00). */
+export const DEFAULT_STAY_PRICE = STAY_PRICING.firstPeriodPrice
 
 /** Itens de consumo mais comuns, para somar ao consumo com um clique. Valores em centavos. */
 export const CONSUMPTION_CATALOG = [

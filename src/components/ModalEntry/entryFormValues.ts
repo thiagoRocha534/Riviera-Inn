@@ -32,6 +32,7 @@ export type EntryFormValues = {
   valor: string
   /** Itens consumidos no quarto. */
   itensConsumo: ConsumptionFormItem[]
+  /** Vazio = pagamento pendente. Só é obrigatório com a saída preenchida. */
   pagamento: PaymentMethod | ''
 }
 
@@ -94,7 +95,7 @@ export function valuesFromEntry(entry: Entry): EntryFormValues {
       quantidade: String(item.quantidade),
       valorUnitario: String(item.valorUnitario),
     })),
-    pagamento: entry.pagamento,
+    pagamento: entry.pagamento ?? '',
   }
 }
 
@@ -125,7 +126,9 @@ export function validate(values: EntryFormValues): EntryFormErrors {
   else if (values.responsavel.trim().length > NAME_MAX_LENGTH)
     errors.responsavel = `Máximo de ${NAME_MAX_LENGTH} caracteres.`
   if (values.valor === '') errors.valor = 'Informe o valor do quarto.'
-  if (!values.pagamento) errors.pagamento = 'Escolha a forma de pagamento.'
+  // Cadastro aceita pagamento pendente; com a saída, a API exige a forma de pagamento.
+  if (values.saida && !values.pagamento)
+    errors.pagamento = 'Com a saída preenchida, escolha a forma de pagamento.'
   if (
     values.itensConsumo.some(
       (item) =>
@@ -181,6 +184,6 @@ export function toPayload(values: EntryFormValues): EntryInput {
       quantidade: Number(item.quantidade),
       valorUnitario: Number(item.valorUnitario || 0),
     })),
-    pagamento: values.pagamento as PaymentMethod,
+    pagamento: values.pagamento || null,
   }
 }

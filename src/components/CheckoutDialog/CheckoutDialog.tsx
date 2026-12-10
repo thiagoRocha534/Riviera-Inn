@@ -17,7 +17,8 @@ import { ApiError } from '../../utils/api'
 
 import type { Entry, PaymentMethod } from '../../services/entries'
 import { checkoutDialogAtom, closeCheckoutDialogAtom } from '../../store'
-import { formatCents } from '../../utils/masks'
+import { formatCents, maskCurrency, toCents } from '../../utils/masks'
+import { stayPriceFor } from '../../utils/stayPrice'
 import { nowTime, stayDuration } from '../../utils/time'
 import { PAYMENT_GRID_SX, PAYMENT_OPTIONS } from '../../constants/payment'
 
@@ -30,12 +31,19 @@ type CheckoutFormProps = {
 function CheckoutForm({ entry, onClose }: CheckoutFormProps) {
   const [saida, setSaida] = useState(nowTime)
   const [pagamento, setPagamento] = useState<PaymentMethod | null>(entry.pagamento)
+  /** Valor do quarto digitado à mão (centavos). null = calculado pelo tempo até a saída. */
+  const [valorManual, setValorManual] = useState<string | null>(null)
   const [submitted, setSubmitted] = useState(false)
+
+  const valorPeloTempo = saida ? stayPriceFor(entry.data, entry.entrada, saida) : entry.valor
+  const valor = valorManual !== null ? Number(valorManual || 0) : valorPeloTempo
+  const total = valor + entry.consumo
 
   const queryClient = useQueryClient()
 
   const mutation = useMutation({
-    mutationFn: () => entryCheckout(entry, { saida, pagamento: pagamento! }),
+    // A API exige a forma de pagamento no checkout: sempre reenviada, mesmo se já gravada.
+    mutationFn: () => entryCheckout(entry, { saida, pagamento: pagamento!, valor }),
     onSuccess: () => {
       for (const queryKey of ENTRY_QUERY_KEYS) void queryClient.invalidateQueries({ queryKey })
       toast.success(`Saída do quarto ${entry.apartamento} registrada. O quarto foi liberado.`)
@@ -77,8 +85,13 @@ function CheckoutForm({ entry, onClose }: CheckoutFormProps) {
           <span className="text-left text-sm text-content-muted">
             {saida ? `Permanência de ${stayDuration(entry.entrada, saida)}` : 'Total'}
           </span>
-          <span className="text-lg font-semibold tabular-nums">{formatCents(entry.total)}</span>
+          <span className="text-lg font-semibold tabular-nums">{formatCents(total)}</span>
         </div>
+        {entry.consumo > 0 && (
+          <p className="mt-1.5 w-full text-right text-xs text-content-muted tabular-nums">
+            Quarto {formatCents(valor)} + consumo {formatCents(entry.consumo)}
+          </p>
+        )}
 
         <div className="mt-4 flex w-full flex-col gap-4 text-left sm:mt-5">
           <TextField
@@ -91,6 +104,16 @@ function CheckoutForm({ entry, onClose }: CheckoutFormProps) {
             disabled={pending}
             fullWidth
             slotProps={{ inputLabel: { shrink: true } }}
+          />
+
+          <TextField
+            label="Valor do quarto"
+            value={maskCurrency(String(valor))}
+            onChange={(event) => setValorManual(toCents(event.target.value) || '0')}
+            helperText={valorManual === null ? 'Calculado pelo tempo de permanência.' : undefined}
+            disabled={pending}
+            fullWidth
+            slotProps={{ htmlInput: { inputMode: 'numeric' } }}
           />
 
           <div className="flex flex-col gap-1.5">

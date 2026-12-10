@@ -5,7 +5,7 @@ import useMediaQuery from '@mui/material/useMediaQuery'
 import type { Theme } from '@mui/material/styles'
 import { DataGrid } from '@mui/x-data-grid'
 import { ptBR } from '@mui/x-data-grid/locales'
-import { dailyControl } from '../../services/entries'
+import { dailyControl, withLiveValue } from '../../services/entries'
 import {
   entriesSearchAtom,
   openEditEntryModalAtom,
@@ -14,6 +14,7 @@ import {
 } from '../../store'
 import { ApiError } from '../../utils/api'
 import { formatDate } from '../../utils/formatDate'
+import { useNow } from '../../utils/useNow'
 import EntriesFilters from '../EntriesFilters/EntriesFilters'
 import { columns } from './columns'
 import { FOOTER_HEIGHT, HEADER_HEIGHT, PAGE_SIZE, ROW_HEIGHT } from './constants'
@@ -55,7 +56,9 @@ function EntriesGrid() {
         ? 'Não foi possível carregar a ficha. Tente novamente.'
         : null
 
-  const all = query.data?.registros ?? []
+  // Quarto aberto: valor e total correm com o tempo (atualiza a cada 30 s).
+  const now = useNow()
+  const all = (query.data?.registros ?? []).map((entry) => withLiveValue(entry, now))
   const rows = search ? all.filter((entry) => matchesEntrySearch(entry, search)) : all
 
   const gridHeight = Math.min(

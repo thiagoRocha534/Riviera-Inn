@@ -13,12 +13,13 @@ import BedOutlinedIcon from '@mui/icons-material/BedOutlined'
 import LocalBarOutlinedIcon from '@mui/icons-material/LocalBarOutlined'
 import PaymentsOutlinedIcon from '@mui/icons-material/PaymentsOutlined'
 import { ENTRY_QUERY_KEYS, entryCreate, entryUpdate } from '../../services/entries'
-import type { Entry, PaymentMethod, Shift } from '../../services/entries'
+import type { Entry, EntryInput, PaymentMethod, Shift } from '../../services/entries'
 import { roomList } from '../../services/rooms'
 import { sheetDateAtom } from '../../store'
 import { ApiError } from '../../utils/api'
 import { formatCents, maskCurrency, toCents } from '../../utils/masks'
-import { nowTime } from '../../utils/time'
+import { stayPriceFor } from '../../utils/stayPrice'
+import { nowTime, stayDuration } from '../../utils/time'
 import Section from '../FormSection/FormSection'
 import { PAYMENT_GRID_SX, PAYMENT_OPTIONS } from '../../constants/payment'
 import { SHIFT_OPTIONS } from '../../constants/shift'
@@ -55,6 +56,9 @@ function EntryForm({ entry, quartoId = null, onClose }: EntryFormProps) {
   const [values, setValues] = useState<EntryFormValues>(() =>
     entry ? valuesFromEntry(entry) : initialValues(currentDate, nowTime(), quartoId, ''),
   )
+  // Nova entrada: valor do quarto calculado pelo tempo até alguém digitar outro.
+  // Na edição o valor gravado é mantido.
+  const [autoValor, setAutoValor] = useState(!entry)
   const [submitted, setSubmitted] = useState(false)
   const [apiErrors, setApiErrors] = useState<EntryFormErrors>({})
   const errors = { ...(submitted ? validate(values) : {}), ...apiErrors }
@@ -64,8 +68,8 @@ function EntryForm({ entry, quartoId = null, onClose }: EntryFormProps) {
   const queryClient = useQueryClient()
 
   const mutation = useMutation({
-    mutationFn: () =>
-      entry ? entryUpdate(entry.id, toPayload(values)) : entryCreate(toPayload(values)),
+    mutationFn: (payload: EntryInput) =>
+      entry ? entryUpdate(entry.id, payload) : entryCreate(payload),
     onSuccess: () => {
       for (const queryKey of ENTRY_QUERY_KEYS) void queryClient.invalidateQueries({ queryKey })
       toast.success(isEdit ? 'Entrada atualizada com sucesso.' : 'Entrada registrada com sucesso.')
@@ -97,8 +101,18 @@ function EntryForm({ entry, quartoId = null, onClose }: EntryFormProps) {
     },
   })
 
+  /** Valor do quarto pelo tempo: até a saída ou, sem saída, até agora. */
+  function priceByTime(current: EntryFormValues) {
+    return String(stayPriceFor(current.data, current.entrada, current.saida || null))
+  }
+
   function setField<K extends keyof EntryFormValues>(field: K, value: EntryFormValues[K]) {
-    setValues((current) => ({ ...current, [field]: value }))
+    setValues((current) => {
+      const next = { ...current, [field]: value }
+      if (autoValor && (field === 'data' || field === 'entrada' || field === 'saida'))
+        next.valor = priceByTime(next)
+      return next
+    })
     setApiErrors((current) => {
       if (!(field in current)) return current
       const next = { ...current }
@@ -111,7 +125,10 @@ function EntryForm({ entry, quartoId = null, onClose }: EntryFormProps) {
     event.preventDefault()
     setSubmitted(true)
     if (Object.keys(validate(values)).length > 0) return
-    mutation.mutate()
+    // Quarto ainda aberto: o tempo andou desde o último cálculo.
+    const final = autoValor ? { ...values, valor: priceByTime(values) } : values
+    if (final !== values) setValues(final)
+    mutation.mutate(toPayload(final))
   }
 
   const disabled = mutation.isPending
@@ -248,15 +265,25 @@ function EntryForm({ entry, quartoId = null, onClose }: EntryFormProps) {
 
           <Section
             title="Valor e pagamento"
-            description="Valor do quarto e a forma de pagamento."
+            description="Valor do quarto (calculado pelo tempo) e a forma de pagamento, se já pago."
             icon={<PaymentsOutlinedIcon fontSize="small" />}
           >
             <TextField
               label="Valor do quarto"
               value={maskCurrency(values.valor)}
-              onChange={(event) => setField('valor', toCents(event.target.value) || '0')}
+              onChange={(event) => {
+                setAutoValor(false)
+                setField('valor', toCents(event.target.value) || '0')
+              }}
               error={!!errors.valor}
-              helperText={errors.valor}
+              helperText={
+                errors.valor ??
+                (autoValor
+                  ? values.entrada
+                    ? `Pelo tempo · ${stayDuration(values.entrada, values.saida || nowTime())}`
+                    : 'Calculado pelo tempo'
+                  : undefined)
+              }
               placeholder="R$ 0,00"
               required
               disabled={disabled}
@@ -269,7 +296,7 @@ function EntryForm({ entry, quartoId = null, onClose }: EntryFormProps) {
                 value={values.pagamento || null}
                 exclusive
                 onChange={(_event, value: PaymentMethod | null) =>
-                  value && setField('pagamento', value)
+                  setField('pagamento', value ?? '')
                 }
                 aria-label="Forma de pagamento"
                 disabled={disabled}
@@ -285,10 +312,16 @@ function EntryForm({ entry, quartoId = null, onClose }: EntryFormProps) {
                   </ToggleButton>
                 ))}
               </ToggleButtonGroup>
-              {errors.pagamento && (
+              {errors.pagamento ? (
                 <span role="alert" className="px-3.5 text-xs text-danger">
                   {errors.pagamento}
                 </span>
+              ) : (
+                !values.pagamento && (
+                  <span className="px-3.5 text-xs text-content-muted">
+                    Sem forma de pagamento = pagamento pendente. Ela é obrigatória na saída.
+                  </span>
+                )
               )}
             </div>
           </Section>
